@@ -1,6 +1,7 @@
-import { App, Notice, PluginSettingTab, Setting } from 'obsidian';
+import { App, Notice, PluginSettingTab, Setting, Modal } from 'obsidian';
 import DocumentSyncerPlugin from '../main';
 import { S3ApiClient } from './s3Client';
+import { DocumentSyncerSettings } from './types';
 
 export class DocumentSyncerSettingTab extends PluginSettingTab {
     plugin: DocumentSyncerPlugin;
@@ -187,5 +188,139 @@ export class DocumentSyncerSettingTab extends PluginSettingTab {
                 .onClick(async () => {
                     await this.plugin.syncDocuments();
                 }));
+        
+        containerEl.createEl('h3', { text: '高级设置' });
+
+        new Setting(containerEl)
+            .setName('备份/恢复配置')
+            .setDesc('通过导出和导入JSON配置，快速备份和恢复您的设置。')
+            .addButton(button => button
+                .setButtonText('备份当前配置')
+                .onClick(() => this.onBackup()))
+            .addButton(button => button
+                .setButtonText('从剪贴板导入')
+                .onClick(() => this.onImport())
+                .setWarning()); // 使用警告色以提醒用户此操作的风险
+    }
+
+    /**
+     * 备份当前配置到文件
+     */
+    async onBackup() {
+        try {
+            // 1. 创建设置的深拷贝，避免直接修改原始设置
+            const backupSettings = JSON.parse(JSON.stringify(this.plugin.settings));
+            
+            // 2. 转换为格式化的 JSON 字符串
+            const jsonString = JSON.stringify(backupSettings, null, 2);
+            
+            // 3. 生成带时间戳的文件名
+            const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
+            const filename = `mpclipper-sync-backup-${timestamp}.json`;
+            
+            // 4. 使用 Vault Adapter 写入文件
+            await this.app.vault.adapter.write(filename, jsonString);
+            
+            new Notice(`✅ 配置已成功备份到: ${filename}\n请妥善保管此文件，它可能包含敏感信息。`);
+        } catch (error) {
+            console.error('备份配置失败:', error);
+            new Notice('❌ 备份配置失败，请检查控制台获取更多信息。');
+        }
+    }
+
+    /**
+     * 从剪贴板导入配置
+     */
+    async onImport() {
+        new ImportConfigModal(this.app, (jsonString) => {
+            this.applyImport(jsonString);
+        }).open();
+    }
+    
+    /**
+     * 应用导入的配置
+     * @param jsonString 包含配置的 JSON 字符串
+     */
+    private async applyImport(jsonString: string) {
+        try {
+            const importedSettings = JSON.parse(jsonString);
+            const currentSettings = this.plugin.settings;
+            
+            // 智能合并
+            for (const key in importedSettings) {
+                if (Object.prototype.hasOwnProperty.call(importedSettings, key)) {
+                    const typedKey = key as keyof DocumentSyncerSettings;
+                    if (typedKey === 'lastSyncTimestamp' || typedKey === 'lastSyncTime') {
+                        if (!currentSettings[typedKey] || currentSettings[typedKey] === 0) {
+                            (currentSettings as any)[typedKey] = importedSettings[typedKey];
+                        }
+                    } else if (typedKey in currentSettings) {
+                        (currentSettings as any)[typedKey] = importedSettings[typedKey];
+                    }
+                }
+            }
+            
+            await this.plugin.saveSettings();
+            this.display(); // 刷新设置页面
+            new Notice('✅ 配置导入成功！');
+            
+        } catch (error) {
+            console.error('导入配置失败:', error);
+            new Notice('❌ 导入失败：无效的 JSON 格式或数据不匹配。');
+        }
+    }
+}
+
+class ImportConfigModal extends Modal {
+    private onSave: (result: string) => void;
+    private jsonInput: string = '';
+
+    constructor(app: App, onSave: (result: string) => void) {
+        super(app);
+        this.onSave = onSave;
+    }
+
+    onOpen() {
+        const { contentEl } = this;
+        contentEl.empty();
+        contentEl.addClass('mpclipper-import-modal');
+
+        contentEl.createEl('h2', { text: '从剪贴板导入配置' });
+
+        const warningEl = contentEl.createDiv({ cls: 'mpclipper-warning' });
+        warningEl.createEl('strong', { text: '⚠️ 警告:' });
+        warningEl.createEl('p', { text: '此操作将覆盖您当前的配置（同步历史除外）。强烈建议您在继续之前先备份当前配置。' });
+
+        const textEl = contentEl.createEl('textarea', {
+            placeholder: '请在此处粘贴您的 JSON 配置...',
+        });
+        textEl.rows = 10;
+        textEl.style.width = '100%';
+        textEl.addEventListener('input', (e) => {
+            this.jsonInput = (e.target as HTMLTextAreaElement).value;
+        });
+
+        const buttonContainer = contentEl.createDiv({ cls: 'modal-button-container' });
+
+        new Setting(buttonContainer)
+            .addButton(button => button
+                .setButtonText('导入')
+                .setCta() // Call to action
+                .onClick(() => {
+                    if (!this.jsonInput.trim()) {
+                        new Notice('请输入 JSON 配置。');
+                        return;
+                    }
+                    this.onSave(this.jsonInput);
+                    this.close();
+                }))
+            .addButton(button => button
+                .setButtonText('取消')
+                .onClick(() => this.close()));
+    }
+
+    onClose() {
+        const { contentEl } = this;
+        contentEl.empty();
     }
 }
