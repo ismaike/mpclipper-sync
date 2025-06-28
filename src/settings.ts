@@ -3,7 +3,7 @@ import DocumentSyncerPlugin from '../main';
 import { S3ApiClient } from './s3Client';
 import { DocumentSyncerSettings } from './types';
 
-export class DocumentSyncerSettingTab extends PluginSettingTab {
+export class MainSettingTab extends PluginSettingTab {
     plugin: DocumentSyncerPlugin;
 
     constructor(app: App, plugin: DocumentSyncerPlugin) {
@@ -13,14 +13,63 @@ export class DocumentSyncerSettingTab extends PluginSettingTab {
 
     display(): void {
         const { containerEl } = this;
-
         containerEl.empty();
-        
-        // 添加自定义 CSS 类名，用于样式定制
-        containerEl.addClass('mpclipper-sync-settings');
+        containerEl.addClass('mpclipper-settings-container');
 
-        containerEl.createEl('h2', { text: 'MpClipper Sync 设置' });
+        // --- Plugin Header ---
+        const header = containerEl.createDiv('plugin-header');
+        header.createEl('h1', { text: 'MpClipper Sync' });
+        header.createEl('p', { text: '很高兴你在使用我构建的这个工具，如遇到问题或者你有很棒的想法，请关注底部公众号反馈给我哟。' });
+
+        // --- Tab Navigation ---
+        const navContainer = containerEl.createDiv('nav-container');
+        const settingsButton = navContainer.createEl('button', { text: '配置', cls: 'nav-button active' });
+        const faqButton = navContainer.createEl('button', { text: '常见问题', cls: 'nav-button' });
+
+        // --- Content Container ---
+        const contentContainer = containerEl.createDiv('content-container');
+
+        const clearContent = () => contentContainer.empty();
+        const setActiveTab = (button: HTMLButtonElement) => {
+            settingsButton.removeClass('active');
+            faqButton.removeClass('active');
+            button.addClass('active');
+        };
+
+        settingsButton.onClickEvent(() => {
+            clearContent();
+            setActiveTab(settingsButton);
+            this.displaySettings(contentContainer);
+        });
+
+        faqButton.onClickEvent(() => {
+            clearContent();
+            setActiveTab(faqButton);
+            this.displayFaq(contentContainer);
+        });
+
+        // Display default tab
+        this.displaySettings(contentContainer);
+    }
+    
+    displaySettings(containerEl: HTMLElement): void {
+        containerEl.empty();
+
+        containerEl.createEl('h2', { text: 'MpClipper Sync 配置' });
         
+        containerEl.createEl('h3', { text: '高级设置' });
+
+        new Setting(containerEl)
+            .setName('备份/恢复配置')
+            .setDesc('通过导出和导入JSON配置，快速备份和恢复您的设置。')
+            .addButton(button => button
+                .setButtonText('备份当前配置')
+                .onClick(() => this.onBackup()))
+            .addButton(button => button
+                .setButtonText('从剪贴板导入')
+                .onClick(() => this.onImport())
+                .setWarning());
+
         containerEl.createEl('h3', { text: 'S3 对象存储设置' });
         
         new Setting(containerEl)
@@ -71,7 +120,6 @@ export class DocumentSyncerSettingTab extends PluginSettingTab {
             .setName('访问密钥密文')
             .setDesc('S3 访问密钥密文')
             .addText(text => {
-                // 将输入框设置为密码类型
                 const textEl = text.inputEl as HTMLInputElement;
                 textEl.type = 'password';
                 
@@ -105,7 +153,7 @@ export class DocumentSyncerSettingTab extends PluginSettingTab {
                     this.plugin.settings.syncFolder = value;
                     await this.plugin.saveSettings();
                 }));
-
+        
         new Setting(containerEl)
             .setName('按日期分组')
             .setDesc('开启后，将根据文件在对象存储中的原始路径创建子文件夹。')
@@ -160,7 +208,7 @@ export class DocumentSyncerSettingTab extends PluginSettingTab {
                         this.plugin.settings.lastSyncTimestamp = newTimestamp;
                         this.plugin.settings.lastSyncTime = new Date(newTimestamp).toLocaleString();
                         await this.plugin.saveSettings();
-                        this.display(); // 刷新UI
+                        this.display(); // Refresh UI
                         new Notice('同步起始时间已成功重置！');
                     }).open();
                 }));
@@ -181,7 +229,6 @@ export class DocumentSyncerSettingTab extends PluginSettingTab {
                 .setButtonText('测试')
                 .onClick(async () => {
                     let success = false;
-                    
                     const s3Client = new S3ApiClient(this.plugin.settings);
                     success = await s3Client.testConnection();
                     
@@ -201,19 +248,6 @@ export class DocumentSyncerSettingTab extends PluginSettingTab {
                     await this.plugin.syncDocuments();
                 }));
         
-        containerEl.createEl('h3', { text: '高级设置' });
-
-        new Setting(containerEl)
-            .setName('备份/恢复配置')
-            .setDesc('通过导出和导入JSON配置，快速备份和恢复您的设置。')
-            .addButton(button => button
-                .setButtonText('备份当前配置')
-                .onClick(() => this.onBackup()))
-            .addButton(button => button
-                .setButtonText('从剪贴板导入')
-                .onClick(() => this.onImport())
-                .setWarning()); // 使用警告色以提醒用户此操作的风险
-
         containerEl.createEl('h3', { text: '支持与联系' });
         
         const bannerContainer = containerEl.createDiv({ cls: 'mp-support-banner-container' });
@@ -223,6 +257,42 @@ export class DocumentSyncerSettingTab extends PluginSettingTab {
             },
             cls: 'mp-support-banner-image'
         });
+    }
+
+    displayFaq(containerEl: HTMLElement): void {
+        containerEl.empty();
+        containerEl.createEl('h2', { text: '常见问题 (FAQ)' });
+
+        // Question 1
+        const q1 = containerEl.createEl('div', { cls: 'faq-item' });
+        q1.createEl('h3', { text: '1. 提示连接失败需要怎么做？' });
+        const p1a = q1.createEl('p');
+        p1a.createEl('strong', { text: '原因一：检查图床 CORS 跨域配置' });
+        p1a.appendText('，缤纷云的跨域配置如下：');
+        q1.createEl('img', { 
+            attr: { src: 'https://res.cloudinary.com/dwal1nlws/image/upload/v1751080692/yrcg2nojpjdm862tnt4p.jpg' },
+            cls: 'faq-image'
+        });
+        
+        const p1b = q1.createEl('p');
+        p1b.createEl('strong', { text: '原因二：检查子用户权限' });
+        p1b.appendText('，缤纷云的子用户权限配置如下：');
+        q1.createEl('img', { 
+            attr: { src: 'https://res.cloudinary.com/dwal1nlws/image/upload/v1751080843/ei7orbw7oxgroiuf16sy.jpg' },
+            cls: 'faq-image'
+        });
+
+        // Question 2
+        const q2 = containerEl.createEl('div', { cls: 'faq-item' });
+        q2.createEl('h3', { text: '2. 【文件路径前缀】和【同步文件夹】两个配置项有什么区别？' });
+        const p2 = q2.createEl('p');
+        p2.innerHTML = '【文件路径前缀】是指从 S3 中同步的路径，例如 S3 存储桶中有两个文件夹 <code>mpclipper</code>、<code>obclipper</code>。你选择的路径前缀是 <code>obclipper</code>，则只会同步 <code>obclipper</code> 文件夹下的内容到你的 Obsidian 仓库中。<br><br>【同步文件夹】是指你要把 S3 中的内容同步到你 Obsidian 仓库中的哪个文件夹下，我建议单独设置一个同步文件夹，例如 <code>obclipper</code>、<code>docsync</code> 等。';
+
+        // Question 3
+        const q3 = containerEl.createEl('div', { cls: 'faq-item' });
+        q3.createEl('h3', { text: '3. 已经同步文件并编辑后，如果点击重置或者重装插件后，重新开始同步所有文件会导致本地文件被覆盖吗？' });
+        const p3 = q3.createEl('p');
+        p3.innerHTML = '基于尊重用户数据的原则，当本地文件存在时，会跳过该文件的同步。如果你就是想全量拉取一份到本地，可以更改【同步文件夹】。<br><br>事实上，我个人倾向于将剪藏文件夹作为一个单纯的【收集箱】，只负责采集数据的中转站，当你需要处理文档时，移动文档到你的【工作区】吧。';
     }
 
     /**

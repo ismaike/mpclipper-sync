@@ -81,3 +81,89 @@
   display: block;
   border-radius: calc(var(--radius-m) - 4px); /* 内外圆角保持协调 */
 }
+
+/* --- 新增：全局头部样式 --- */
+.plugin-header {
+  text-align: center;
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--background-modifier-border);
+  margin-bottom: 20px;
+}
+
+.plugin-header h1 {
+  font-size: 1.8em;
+  font-weight: 600;
+  color: var(--text-normal);
+  margin-bottom: 10px;
+}
+
+.plugin-header p {
+  font-size: 1em;
+  color: var(--text-muted);
+  max-width: 600px;
+  margin: 0 auto;
+}
+
+/* --- 新增：选项卡导航样式 --- */
+.nav-container {
+  display: flex;
+  border-bottom: 1px solid var(--background-modifier-border);
+  margin-bottom: 20px;
+}
+
+.nav-button {
+  background: none;
+  border: none;
+  padding: 10px 20px;
+  cursor: pointer;
+  font-size: 1em;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px; /* 对齐容器边框 */
+  color: var(--text-muted);
+  transition: color 0.2s, border-color 0.2s;
+}
+
+.nav-button:hover {
+  color: var(--text-normal);
+}
+
+.nav-button.active {
+  border-bottom-color: var(--interactive-accent);
+  color: var(--interactive-accent-hover);
+}
+
+/* --- 新增：FAQ 页面样式 --- */
+.faq-item {
+  margin-bottom: 30px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.faq-item:last-child {
+  border-bottom: none;
+}
+
+.faq-item h3 {
+  margin-bottom: 15px;
+  color: var(--text-normal);
+}
+
+.faq-item p {
+  line-height: 1.7;
+  color: var(--text-muted);
+}
+
+.faq-item code {
+  background-color: var(--background-modifier-hover);
+  padding: 2px 5px;
+  border-radius: var(--radius-s);
+  font-size: 0.9em;
+  color: var(--text-normal);
+}
+
+.faq-image {
+  max-width: 100%;
+  border-radius: var(--radius-m);
+  border: 1px solid var(--background-modifier-border);
+  margin-top: 15px;
+}

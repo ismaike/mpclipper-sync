@@ -1,5 +1,5 @@
 import { Notice, Plugin } from 'obsidian';
-import { DocumentSyncerSettingTab } from './src/settings';
+import { MainSettingTab } from './src/settings';
 import { DocumentSyncer } from './src/sync';
 import { DEFAULT_SETTINGS, DocumentSyncerSettings } from './src/types';
 
@@ -16,7 +16,7 @@ export default class DocumentSyncerPlugin extends Plugin {
         this.syncer = new DocumentSyncer(this.settings, this.app.vault);
 
         // 添加设置选项卡
-        this.addSettingTab(new DocumentSyncerSettingTab(this.app, this));
+        this.addSettingTab(new MainSettingTab(this.app, this));
 
         // 添加同步命令
         this.addCommand({
