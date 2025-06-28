@@ -106,6 +106,16 @@ export class DocumentSyncerSettingTab extends PluginSettingTab {
                 }));
 
         new Setting(containerEl)
+            .setName('按日期分组')
+            .setDesc('开启后，将根据文件在对象存储中的原始路径创建子文件夹。')
+            .addToggle(toggle => toggle
+                .setValue(this.plugin.settings.groupByDate)
+                .onChange(async (value) => {
+                    this.plugin.settings.groupByDate = value;
+                    await this.plugin.saveSettings();
+                }));
+
+        new Setting(containerEl)
             .setName('自动同步')
             .setDesc('启用自动同步')
             .addToggle(toggle => toggle

@@ -1,37 +1,45 @@
 // 插件设置接口
 export interface DocumentSyncerSettings {
-    // S3 相关配置
-    s3BucketName: string;       // S3 桶名称
-    s3Endpoint: string;         // S3 端点
-    s3AccessKey: string;        // 访问密钥
-    s3AccessSecret: string;     // 访问密钥密文
-    s3Region: string;           // 区域
-    s3FilePath: string;         // 文件路径前缀
-    
+    // S3 配置
+    s3Endpoint: string;
+    s3Region: string;
+    s3BucketName: string;
+    s3AccessKey: string;
+    s3AccessSecret: string;
+    s3FilePath: string;         // S3 文件路径前缀
+
+    // 同步配置
+    syncFolder: string;
+    groupByDate: boolean;       // 新增配置项：按日期分组
+
     // 通用配置
     autoSync: boolean;
     autoSyncInterval: number;   // 以分钟为单位
     lastSyncTime: string;
     lastSyncTimestamp: number;  // 上次同步时间戳（毫秒）
-    syncFolder: string;
 }
 
-// 默认设置
+/**
+ * 默认设置
+ */
 export const DEFAULT_SETTINGS: DocumentSyncerSettings = {
-    // S3 相关配置
-    s3BucketName: '',
+    // S3 配置
     s3Endpoint: '',
+    s3Region: '',
+    s3BucketName: '',
     s3AccessKey: '',
     s3AccessSecret: '',
-    s3Region: '',
     s3FilePath: '',
+    
+    // 同步配置
+    syncFolder: '',
+    groupByDate: false,
     
     // 通用配置
     autoSync: false,
-    autoSyncInterval: 30,
+    autoSyncInterval: 30, // 默认 30 分钟
     lastSyncTime: '',
     lastSyncTimestamp: 0,
-    syncFolder: ''
 };
 
 // 文档接口

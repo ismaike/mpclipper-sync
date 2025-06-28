@@ -219,17 +219,24 @@ export class DocumentSyncer {
      * 从 S3 对象键名中提取相对路径
      */
     private getRelativePath(key: string): string {
-        // 移除前缀路径
-        let path = key;
-        if (this.settings.s3FilePath && path.startsWith(this.settings.s3FilePath)) {
-            path = path.substring(this.settings.s3FilePath.length);
+        // 移除配置中设置的 S3 路径前缀，得到文件在存储桶中的相对路径
+        let relativePath = key;
+        if (this.settings.s3FilePath && relativePath.startsWith(this.settings.s3FilePath)) {
+            relativePath = relativePath.substring(this.settings.s3FilePath.length);
         }
-        
-        // 移除开头的斜杠
-        if (path.startsWith('/')) {
-            path = path.substring(1);
+
+        // 移除路径开头的斜杠
+        if (relativePath.startsWith('/')) {
+            relativePath = relativePath.substring(1);
         }
-        
-        return path;
+
+        // 如果关闭了"按日期分组"，则只保留文件名
+        if (!this.settings.groupByDate) {
+            // 使用 pop() 来安全地获取路径的最后一部分（文件名）
+            const pathSegments = relativePath.split('/');
+            return pathSegments.pop() || '';
+        }
+
+        return relativePath;
     }
 }
