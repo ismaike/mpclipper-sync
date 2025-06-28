@@ -201,6 +201,16 @@ export class DocumentSyncerSettingTab extends PluginSettingTab {
                 .setButtonText('从剪贴板导入')
                 .onClick(() => this.onImport())
                 .setWarning()); // 使用警告色以提醒用户此操作的风险
+
+        containerEl.createEl('h3', { text: '支持与联系' });
+        
+        const bannerContainer = containerEl.createDiv({ cls: 'mp-support-banner-container' });
+        bannerContainer.createEl('img', {
+            attr: {
+                src: 'https://res.cloudinary.com/dwal1nlws/image/upload/v1751077342/rasbz7k3x8maw8hgmoz6.bmp'
+            },
+            cls: 'mp-support-banner-image'
+        });
     }
 
     /**

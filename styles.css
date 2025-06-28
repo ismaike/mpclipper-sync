@@ -4,6 +4,13 @@
 .mpclipper-sync-settings .setting-item {
   display: flex;
   flex-direction: row;
+  border-bottom: 1px solid var(--background-modifier-border);
+  padding-top: 15px;
+  padding-bottom: 15px;
+}
+
+.mpclipper-sync-settings .setting-item:last-child {
+  border-bottom: none;
 }
 
 .mpclipper-sync-settings .setting-item-info {
@@ -20,4 +27,57 @@
 .mpclipper-sync-settings select,
 .mpclipper-sync-settings .dropdown {
   width: 100%;
+}
+
+/* 设置页面样式 */
+.mpclipper-sync-settings .setting-item {
+  border-bottom: 1px solid var(--background-modifier-border);
+  padding-top: 15px;
+  padding-bottom: 15px;
+}
+
+.mpclipper-sync-settings .setting-item:last-child {
+  border-bottom: none;
+}
+
+.mpclipper-import-modal .modal-content {
+  padding: 20px;
+}
+
+.mpclipper-warning {
+  background-color: var(--background-secondary-alt);
+  border-left: 3px solid var(--color-orange);
+  padding: 10px 15px;
+  margin-bottom: 15px;
+  border-radius: var(--radius-s);
+}
+
+/* 文本区域样式 */
+.mpclipper-import-modal textarea {
+  width: 100%;
+  height: 150px;
+  margin-top: 10px;
+}
+
+/* --- 公众号推广卡片样式 --- */
+.mp-support-banner-container {
+  background-color: var(--background-secondary);
+  border-radius: var(--radius-m);
+  padding: 8px;
+  margin-top: 20px;
+  border: 1px solid var(--background-modifier-border);
+  box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+  transition: transform 0.2s ease-in-out, box-shadow 0.2s ease-in-out;
+  cursor: pointer;
+}
+
+.mp-support-banner-container:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+}
+
+.mp-support-banner-image {
+  width: 100%;
+  display: block;
+  border-radius: calc(var(--radius-m) - 4px); /* 内外圆角保持协调 */
 }
