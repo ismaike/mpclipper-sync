@@ -141,21 +141,22 @@ export class DocumentSyncer {
                     return;
                 }
                 
-                // 检查是否是因为文件夹已存在而失败
+                // 检查是否是因为文件夹或同名文件已存在而失败
                 // 支持多种错误信息格式
-                const errorMessage = error.message || error.toString() || '';
+                const errorMessage = (error.message || error.toString() || '').toLowerCase();
                 const isAlreadyExistsError = 
-                    errorMessage.includes('Folder already exists') ||
+                    errorMessage.includes('folder already exists') ||
+                    errorMessage.includes('file already exists') ||
                     errorMessage.includes('already exists') ||
-                    errorMessage.includes('File exists') ||
-                    errorMessage.includes('EEXIST') ||
+                    errorMessage.includes('file exists') ||
+                    errorMessage.includes('eexist') ||
                     errorMessage.includes('文件夹已存在') ||
                     errorMessage.includes('目录已存在') ||
-                    error.code === 'EEXIST';
+                    (error.code && error.code.toUpperCase() === 'EEXIST');
                 
                 if (isAlreadyExistsError) {
-                    // 文件夹已存在，这是正常情况
-                    console.log(`文件夹已存在（错误信息检测）: ${normalizedPath}`);
+                    // 文件夹或同名文件已存在，这是正常情况
+                    console.log(`文件夹或同名文件已存在，视为正常: ${normalizedPath}`);
                     return;
                 }
                 
@@ -217,6 +218,18 @@ export class DocumentSyncer {
             return 'created';
 
         } catch (error) {
+            const errorMessage = (error.message || error.toString() || '').toLowerCase();
+            const isAlreadyExistsError = 
+                errorMessage.includes('file already exists') ||
+                errorMessage.includes('folder already exists');
+
+            if (isAlreadyExistsError) {
+                // 如果是文件/文件夹已存在的冲突，静默处理并标记为跳过
+                console.warn(`因文件/文件夹名称冲突，跳过保存文档 ${doc.title}:`, error);
+                return 'skipped';
+            }
+
+            // 对于其他所有真正的错误，才弹窗提示
             console.error(`保存文档 ${doc.title} 失败:`, error);
             new Notice(`保存文档 ${doc.title} 失败: ${error.message}`);
             return 'failed';

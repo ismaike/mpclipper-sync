@@ -151,7 +151,19 @@ export class DocumentSyncerSettingTab extends PluginSettingTab {
             .setDesc('上次成功同步的时间')
             .addText(text => text
                 .setValue(this.plugin.settings.lastSyncTime || '从未同步')
-                .setDisabled(true));
+                .setDisabled(true))
+            .addButton(button => button
+                .setButtonText('重置')
+                .setTooltip('手动设置同步起始时间')
+                .onClick(() => {
+                    new ResetSyncTimestampModal(this.app, async (newTimestamp) => {
+                        this.plugin.settings.lastSyncTimestamp = newTimestamp;
+                        this.plugin.settings.lastSyncTime = new Date(newTimestamp).toLocaleString();
+                        await this.plugin.saveSettings();
+                        this.display(); // 刷新UI
+                        new Notice('同步起始时间已成功重置！');
+                    }).open();
+                }));
                 
         if (this.plugin.settings.lastSyncTimestamp > 0) {
             new Setting(containerEl)
@@ -322,6 +334,62 @@ class ImportConfigModal extends Modal {
                         return;
                     }
                     this.onSave(this.jsonInput);
+                    this.close();
+                }))
+            .addButton(button => button
+                .setButtonText('取消')
+                .onClick(() => this.close()));
+    }
+
+    onClose() {
+        const { contentEl } = this;
+        contentEl.empty();
+    }
+}
+
+class ResetSyncTimestampModal extends Modal {
+    private onSave: (result: number) => void;
+    private selectedDate: string;
+    private selectedTime: string;
+
+    constructor(app: App, onSave: (result: number) => void) {
+        super(app);
+        this.onSave = onSave;
+        
+        // 初始化为当前日期和时间
+        const now = new Date();
+        this.selectedDate = now.toISOString().split('T')[0];
+        this.selectedTime = now.toTimeString().split(' ')[0].substring(0, 5);
+    }
+
+    onOpen() {
+        const { contentEl } = this;
+        contentEl.empty();
+        contentEl.createEl('h2', { text: '重置同步起始时间' });
+
+        new Setting(contentEl)
+            .setName('选择日期')
+            .addText(text => {
+                text.inputEl.type = 'date';
+                text.setValue(this.selectedDate)
+                    .onChange(value => this.selectedDate = value);
+            });
+            
+        new Setting(contentEl)
+            .setName('选择时间')
+            .addText(text => {
+                text.inputEl.type = 'time';
+                text.setValue(this.selectedTime)
+                    .onChange(value => this.selectedTime = value);
+            });
+
+        new Setting(contentEl)
+            .addButton(button => button
+                .setButtonText('保存')
+                .setCta()
+                .onClick(() => {
+                    const newTimestamp = new Date(`${this.selectedDate}T${this.selectedTime}`).getTime();
+                    this.onSave(newTimestamp);
                     this.close();
                 }))
             .addButton(button => button
