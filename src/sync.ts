@@ -98,6 +98,72 @@ export class DocumentSyncer {
     }
 
     /**
+     * 确保文件夹存在的辅助方法
+     * @param folderPath 文件夹路径
+     * @param throwOnError 是否在出错时抛出异常
+     */
+    private async ensureFolderExists(folderPath: string, throwOnError: boolean = false): Promise<void> {
+        if (!folderPath) {
+            return;
+        }
+
+        // 规范化路径，移除末尾的斜杠
+        const normalizedPath = folderPath.replace(/\/$/, '');
+        
+        // 首次检查文件夹是否存在
+        let folderExists = this.vault.getAbstractFileByPath(normalizedPath) instanceof TFolder;
+
+        if (!folderExists) {
+            try {
+                // 对于嵌套文件夹，确保父文件夹存在
+                const parentPath = normalizedPath.substring(0, normalizedPath.lastIndexOf('/'));
+                if (parentPath && parentPath !== normalizedPath) {
+                    await this.ensureFolderExists(parentPath, false);
+                }
+                
+                await this.vault.createFolder(normalizedPath);
+                console.log(`成功创建文件夹: ${normalizedPath}`);
+            } catch (error) {
+                console.warn(`创建文件夹失败: ${normalizedPath}`, error);
+                
+                // 创建失败后，再次检查文件夹是否已存在（可能是并发创建）
+                folderExists = this.vault.getAbstractFileByPath(normalizedPath) instanceof TFolder;
+                if (folderExists) {
+                    console.log(`文件夹已存在（并发创建检测）: ${normalizedPath}`);
+                    return;
+                }
+                
+                // 检查是否是因为文件夹已存在而失败
+                // 支持多种错误信息格式
+                const errorMessage = error.message || error.toString() || '';
+                const isAlreadyExistsError = 
+                    errorMessage.includes('Folder already exists') ||
+                    errorMessage.includes('already exists') ||
+                    errorMessage.includes('File exists') ||
+                    errorMessage.includes('EEXIST') ||
+                    errorMessage.includes('文件夹已存在') ||
+                    errorMessage.includes('目录已存在') ||
+                    error.code === 'EEXIST';
+                
+                if (isAlreadyExistsError) {
+                    // 文件夹已存在，这是正常情况
+                    console.log(`文件夹已存在（错误信息检测）: ${normalizedPath}`);
+                    return;
+                }
+                
+                // 其他错误根据参数决定是否抛出
+                if (throwOnError) {
+                    throw new Error(`创建文件夹失败: ${error.message}`);
+                } else {
+                    console.warn(`创建文件夹失败，但继续执行: ${normalizedPath}`, error);
+                }
+            }
+        } else {
+            console.log(`文件夹已存在: ${normalizedPath}`);
+        }
+    }
+
+    /**
      * 确保同步文件夹存在
      */
     private async ensureSyncFolderExists(): Promise<void> {
@@ -105,16 +171,10 @@ export class DocumentSyncer {
             return;
         }
 
-        const folderPath = this.settings.syncFolder;
-        const folderExists = this.vault.getAbstractFileByPath(folderPath) instanceof TFolder;
-
-        if (!folderExists) {
-            try {
-                await this.vault.createFolder(folderPath);
-            } catch (error) {
-                console.error('创建同步文件夹失败:', error);
-                throw new Error(`创建同步文件夹失败: ${error.message}`);
-            }
+        try {
+            await this.ensureFolderExists(this.settings.syncFolder, true);
+        } catch (error) {
+            throw new Error(`创建同步文件夹失败: ${error.message}`);
         }
     }
 
@@ -133,10 +193,7 @@ export class DocumentSyncer {
             // 确保文件夹存在
             const folderPath = filePath.substring(0, filePath.lastIndexOf('/'));
             if (folderPath) {
-                const folderExists = this.vault.getAbstractFileByPath(folderPath) instanceof TFolder;
-                if (!folderExists) {
-                    await this.vault.createFolder(folderPath);
-                }
+                await this.ensureFolderExists(folderPath, true);
             }
 
             // 检查文件是否已存在
