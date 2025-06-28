@@ -49,6 +49,7 @@ export class DocumentSyncer {
             
             // 保存文档
             let successCount = 0;
+            let skippedCount = 0;
             let latestTimestamp = startTimestamp;
             
             for (const s3Obj of s3Objects) {
@@ -70,7 +71,8 @@ export class DocumentSyncer {
                 };
                 
                 // 保存文档
-                if (await this.saveDocument(doc)) {
+                const result = await this.saveDocument(doc);
+                if (result === 'created') {
                     successCount++;
                     
                     // 更新最新时间戳
@@ -78,6 +80,8 @@ export class DocumentSyncer {
                     if (objTimestamp > latestTimestamp) {
                         latestTimestamp = objTimestamp;
                     }
+                } else if (result === 'skipped') {
+                    skippedCount++;
                 }
             }
             
@@ -88,7 +92,11 @@ export class DocumentSyncer {
             this.settings.lastSyncTimestamp = latestTimestamp;
             this.settings.lastSyncTime = now.toISOString();
             
-            new Notice(`同步完成，成功导入 ${successCount}/${s3Objects.length} 个文档`);
+            let noticeMessage = `同步完成：成功导入 ${successCount} 个新文档。`;
+            if (skippedCount > 0) {
+                noticeMessage += `\n${skippedCount} 个文件因已存在而被跳过。`;
+            }
+            new Notice(noticeMessage);
             return true;
         } catch (error) {
             console.error('从 S3 同步文档失败:', error);
@@ -180,8 +188,9 @@ export class DocumentSyncer {
 
     /**
      * 保存文档到 Obsidian 库
+     * @returns 'created' 如果文件被创建, 'skipped' 如果文件已存在, 'failed' 如果发生错误
      */
-    private async saveDocument(doc: Document): Promise<boolean> {
+    private async saveDocument(doc: Document): Promise<'created' | 'skipped' | 'failed'> {
         try {
             // 构建文件路径
             let filePath = doc.path;
@@ -190,27 +199,27 @@ export class DocumentSyncer {
                 filePath = `${this.settings.syncFolder}/${doc.path}`;
             }
 
+            // 检查文件是否已存在
+            const existingFile = this.vault.getAbstractFileByPath(filePath);
+            if (existingFile instanceof TFile) {
+                // 如果文件已存在，则跳过
+                return 'skipped';
+            }
+            
             // 确保文件夹存在
             const folderPath = filePath.substring(0, filePath.lastIndexOf('/'));
             if (folderPath) {
                 await this.ensureFolderExists(folderPath, true);
             }
 
-            // 检查文件是否已存在
-            const existingFile = this.vault.getAbstractFileByPath(filePath);
-            if (existingFile instanceof TFile) {
-                // 更新现有文件
-                await this.vault.modify(existingFile, doc.content);
-            } else {
-                // 创建新文件
-                await this.vault.create(filePath, doc.content);
-            }
+            // 创建新文件
+            await this.vault.create(filePath, doc.content);
+            return 'created';
 
-            return true;
         } catch (error) {
             console.error(`保存文档 ${doc.title} 失败:`, error);
             new Notice(`保存文档 ${doc.title} 失败: ${error.message}`);
-            return false;
+            return 'failed';
         }
     }
     
