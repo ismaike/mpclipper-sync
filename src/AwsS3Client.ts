@@ -33,13 +33,17 @@ export class AwsS3Client implements ICloudStorageClient {
         if (!this.client) {
             // 检查是否是 Cloudflare R2
             const isCloudflareR2 = this.settings.s3Endpoint?.includes('r2.cloudflarestorage.com');
-            
+
+            // 确保密钥格式正确，避免 Web Crypto API 错误
+            const accessKeyId = this.ensureStringFormat(this.settings.s3AccessKey);
+            const secretAccessKey = this.ensureStringFormat(this.settings.s3AccessSecret);
+
             this.client = new S3Client({
                 region: this.settings.s3Region || (isCloudflareR2 ? 'auto' : 'us-east-1'),
                 endpoint: this.settings.s3Endpoint,
                 credentials: {
-                    accessKeyId: this.settings.s3AccessKey,
-                    secretAccessKey: this.settings.s3AccessSecret
+                    accessKeyId: accessKeyId,
+                    secretAccessKey: secretAccessKey
                 },
                 // 为 Cloudflare R2 添加特殊配置
                 ...(isCloudflareR2 && {
@@ -49,10 +53,35 @@ export class AwsS3Client implements ICloudStorageClient {
                         requestTimeout: 30000,
                         httpsAgent: undefined
                     }
-                })
+                }),
+                // 添加浏览器环境兼容性配置
+                requestHandler: {
+                    requestTimeout: 30000,
+                    // 确保在 Obsidian 环境中正确处理请求
+                    ...(isCloudflareR2 ? { httpsAgent: undefined } : {})
+                }
             });
         }
         return this.client;
+    }
+
+    /**
+     * 确保字符串格式正确，避免 Web Crypto API 错误
+     * @param value 输入值
+     * @returns 格式化后的字符串
+     */
+    private ensureStringFormat(value: string): string {
+        if (!value) {
+            return '';
+        }
+
+        // 如果是字符串，直接返回
+        if (typeof value === 'string') {
+            return value.trim();
+        }
+
+        // 如果是其他类型，转换为字符串
+        return String(value).trim();
     }
     
     /**
@@ -64,28 +93,33 @@ export class AwsS3Client implements ICloudStorageClient {
             if (!this.validateSettings()) {
                 return false;
             }
-            
+
             // 尝试列出一个对象，只获取一个结果，测试连接
             const params: ListObjectsV2CommandInput = {
                 Bucket: this.settings.s3BucketName,
                 MaxKeys: 1,
                 Prefix: this.settings.s3FilePath
             };
-            
+
             const command = new ListObjectsV2Command(params);
             await this.getClient().send(command);
-            
+
             return true;
         } catch (error) {
             console.warn('AWS S3 连接测试失败:', error);
-            
-            // 检查是否是 CORS 错误
-            if (error.message && error.message.includes('CORS')) {
+
+            // 检查是否是 Web Crypto API 相关错误
+            if (error.message && error.message.includes('SubtleCrypto')) {
+                new Notice('加密API错误：请检查访问密钥格式是否正确，或尝试重新配置密钥。');
+                console.error('Web Crypto API 错误详情:', error);
+            } else if (error.message && error.message.includes('CORS')) {
                 new Notice('CORS 错误：请配置存储桶的跨域访问策略。详情请查看插件文档。');
             } else if (error.name === 'NetworkError' || error.message.includes('fetch')) {
                 new Notice('网络连接错误：请检查网络连接和存储桶配置。');
+            } else {
+                new Notice(`连接测试失败: ${error.message}`);
             }
-            
+
             return false;
         }
     }
@@ -175,16 +209,24 @@ export class AwsS3Client implements ICloudStorageClient {
             return s3Objects;
         } catch (error) {
             console.error('获取 AWS S3 文件列表失败:', error);
-            
+
             // 提供更友好的错误信息
-            if (error.message && error.message.includes('CORS')) {
+            if (error.message && error.message.includes('SubtleCrypto')) {
+                new Notice('❌ 加密API错误：密钥格式可能不正确。请检查访问密钥和密钥格式，或尝试重新输入密钥。');
+                console.error('Web Crypto API 错误详情:', {
+                    message: error.message,
+                    stack: error.stack,
+                    accessKeyLength: this.settings.s3AccessKey?.length,
+                    secretKeyLength: this.settings.s3AccessSecret?.length
+                });
+            } else if (error.message && error.message.includes('CORS')) {
                 new Notice('CORS 错误：请配置存储桶的跨域访问策略。详情请查看插件文档。');
             } else if (error.name === 'NetworkError' || error.message.includes('fetch')) {
                 new Notice('网络连接错误：请检查网络连接和存储桶配置。');
             } else {
                 new Notice(`获取文件列表失败: ${error.message}`);
             }
-            
+
             return [];
         }
     }
@@ -240,17 +282,52 @@ export class AwsS3Client implements ICloudStorageClient {
             new Notice('S3 桶名称未配置');
             return false;
         }
-        
+
         if (!this.settings.s3Endpoint) {
             new Notice('S3 端点未配置');
             return false;
         }
-        
+
         if (!this.settings.s3AccessKey || !this.settings.s3AccessSecret) {
             new Notice('S3 访问密钥未配置');
             return false;
         }
-        
+
+        // 验证密钥格式
+        if (!this.validateKeyFormat(this.settings.s3AccessKey, 'Access Key')) {
+            return false;
+        }
+
+        if (!this.validateKeyFormat(this.settings.s3AccessSecret, 'Secret Key')) {
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * 验证密钥格式是否正确
+     * @param key 密钥值
+     * @param keyName 密钥名称（用于错误提示）
+     * @returns 是否有效
+     */
+    private validateKeyFormat(key: string, keyName: string): boolean {
+        if (!key || typeof key !== 'string') {
+            new Notice(`${keyName} 格式无效：必须是非空字符串`);
+            return false;
+        }
+
+        // 检查是否包含非法字符（可能导致 Web Crypto API 错误）
+        const trimmedKey = key.trim();
+        if (trimmedKey !== key) {
+            console.warn(`${keyName} 包含前后空格，已自动清理`);
+        }
+
+        if (trimmedKey.length === 0) {
+            new Notice(`${keyName} 不能为空`);
+            return false;
+        }
+
         return true;
     }
 } 

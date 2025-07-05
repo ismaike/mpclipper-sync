@@ -44,8 +44,8 @@ export default class DocumentSyncerPlugin extends Plugin {
             this.startAutoSync();
         }
 
-        // 当插件加载时显示通知
-        new Notice('MpClipper Sync 已加载');
+        // 插件加载完成（移除了加载通知，避免每次启动都弹窗）
+        console.log('MpClipper Sync 插件已加载');
     }
 
     onunload() {
