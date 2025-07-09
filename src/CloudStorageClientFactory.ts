@@ -1,8 +1,10 @@
 import { ICloudStorageClient } from './ICloudStorageClient';
 import { AwsS3Client } from './AwsS3Client';
+import { MobileCompatibleAwsS3Client } from './MobileCompatibleAwsS3Client';
 import { AliyunOSSClient } from './AliyunOSSClient';
 import { TencentCOSClient } from './TencentCOSClient';
 import { DocumentSyncerSettings } from './types';
+import { PlatformDetector } from './CryptoUtils';
 
 /**
  * 云存储提供商类型
@@ -17,13 +19,16 @@ export class CloudStorageClientFactory {
     
     /**
      * 根据设置创建对应的云存储客户端
+     * 自动检测移动端环境并使用兼容的客户端
      * @param settings 插件设置
      * @returns 云存储客户端实例
      */
     static createClient(settings: DocumentSyncerSettings): ICloudStorageClient {
         const provider = this.detectCloudProvider(settings.s3Endpoint);
+        const envInfo = PlatformDetector.getEnvironmentInfo();
         
         console.log(`检测到云存储提供商: ${provider}, endpoint: ${settings.s3Endpoint}`);
+        console.log('环境信息:', envInfo);
         
         switch (provider) {
             case 'aliyun':
@@ -32,7 +37,14 @@ export class CloudStorageClientFactory {
                 return new TencentCOSClient(settings);
             case 'aws':
             default:
-                return new AwsS3Client(settings);
+                // 根据环境选择合适的AWS S3客户端
+                if (envInfo.isMobile || envInfo.isWebView || !envInfo.hasSubtleCrypto) {
+                    console.log('使用移动端兼容的AWS S3客户端');
+                    return new MobileCompatibleAwsS3Client(settings);
+                } else {
+                    console.log('使用标准AWS S3客户端');
+                    return new AwsS3Client(settings);
+                }
         }
     }
     

@@ -17,9 +17,12 @@
   "author": "Augment Agent",
   "license": "MIT",
   "dependencies": {
+    "@aws-crypto/sha256-browser": "^5.2.0",
+    "@aws-crypto/sha256-js": "^5.2.0",
     "@aws-sdk/client-s3": "^3.821.0",
     "ali-oss": "^6.23.0",
-    "cos-js-sdk-v5": "^1.10.1"
+    "cos-js-sdk-v5": "^1.10.1",
+    "isomorphic-webcrypto": "^2.3.8"
   },
   "devDependencies": {
     "@types/ali-oss": "^6.16.11",
