@@ -39,9 +39,20 @@ export class MobileCompatibleAwsS3Client implements ICloudStorageClient {
             // 初始化加密环境
             await CryptoUtils.initialize();
             
-            // 检查加密环境是否就绪
+            // 多次检查加密环境是否就绪，给polyfill更多时间
+            let retryCount = 0;
+            const maxRetries = 3;
+            
+            while (!CryptoUtils.isReady() && retryCount < maxRetries) {
+                console.log(`等待加密环境就绪，重试 ${retryCount + 1}/${maxRetries}`);
+                await new Promise(resolve => setTimeout(resolve, 200));
+                retryCount++;
+            }
+            
             if (!CryptoUtils.isReady()) {
-                throw new Error('加密环境初始化失败');
+                const diagnosticInfo = CryptoUtils.getDiagnosticInfo();
+                console.error('加密环境初始化失败，诊断信息:', diagnosticInfo);
+                throw new Error(`加密环境初始化失败。环境信息: ${JSON.stringify(diagnosticInfo.environment)}`);
             }
 
             this.isInitialized = true;

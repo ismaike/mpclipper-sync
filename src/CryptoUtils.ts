@@ -115,20 +115,31 @@ export class CryptoUtils {
             // 动态导入polyfill
             const crypto = await import('isomorphic-webcrypto');
             
+            // 获取polyfill实例
+            const polyfillCrypto = crypto.default || crypto;
+            
             // 安装到全局对象
             if (!window.crypto) {
                 // @ts-ignore
-                window.crypto = crypto.default || crypto;
+                window.crypto = polyfillCrypto;
+                console.log('完整crypto对象polyfill安装成功');
             } else if (!window.crypto.subtle) {
                 // @ts-ignore
-                window.crypto.subtle = (crypto.default || crypto).subtle;
+                window.crypto.subtle = polyfillCrypto.subtle;
+                console.log('SubtleCrypto polyfill安装成功');
             }
 
-            this._polyfillInstalled = true;
-            console.log('Crypto polyfill安装成功');
+            // 验证polyfill是否正常工作
+            if (window.crypto && window.crypto.subtle && typeof window.crypto.subtle.digest === 'function') {
+                this._polyfillInstalled = true;
+                console.log('Crypto polyfill验证成功');
+            } else {
+                throw new Error('Polyfill安装后验证失败');
+            }
         } catch (error) {
             console.error('安装crypto polyfill失败:', error);
-            throw new Error('无法安装加密库polyfill，请检查网络连接');
+            this._polyfillInstalled = false;
+            throw new Error(`无法安装加密库polyfill: ${error.message}`);
         }
     }
 
