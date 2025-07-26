@@ -42,12 +42,11 @@ export class S3ApiClient {
     }
     
     /**
-     * 获取指定时间戳之后的文件列表
-     * @param startTimestamp 开始时间戳（毫秒）
+     * 获取所有文件列表（用于ETag增量同步）
      * @returns 对象列表
      */
-    async listFiles(startTimestamp: number): Promise<S3Object[]> {
-        return await this.getClient().listFiles(startTimestamp);
+    async listAllFiles(): Promise<S3Object[]> {
+        return await this.getClient().listAllFiles();
     }
     
     /**

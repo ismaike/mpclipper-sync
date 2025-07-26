@@ -17,9 +17,12 @@ export interface DocumentSyncerSettings {
     autoSyncInterval: number;   // 以分钟为单位
     lastSyncTime: string;
     lastSyncTimestamp: number;  // 上次同步时间戳（毫秒）
+    
+    // ETag映射表，用于增量同步
+    fileETags: Record<string, string>;  // key: 文件路径, value: ETag值
 }
 
-/**
+/** 
  * 默认设置
  */
 export const DEFAULT_SETTINGS: DocumentSyncerSettings = {
@@ -40,6 +43,9 @@ export const DEFAULT_SETTINGS: DocumentSyncerSettings = {
     autoSyncInterval: 30, // 默认 30 分钟
     lastSyncTime: '',
     lastSyncTimestamp: 0,
+    
+    // ETag映射表，用于增量同步
+    fileETags: {},
 };
 
 // 文档接口
@@ -57,6 +63,7 @@ export interface S3Object {
     lastModified: Date;    // 最后修改时间
     size: number;          // 文件大小
     content?: string;      // 文件内容
+    eTag?: string;         // ETag值，用于增量同步
 }
 
 

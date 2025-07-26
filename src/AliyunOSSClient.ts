@@ -74,7 +74,94 @@ export class AliyunOSSClient implements ICloudStorageClient {
     }
     
     /**
-     * 获取指定时间戳之后的文件列表
+     * 获取所有文件列表（用于ETag增量同步）
+     * @returns 对象列表
+     */
+    async listAllFiles(): Promise<S3Object[]> {
+        try {
+            if (!this.validateSettings()) {
+                return [];
+            }
+            
+            // 优化配置：减少单次请求大小，限制最大页数
+            const PAGE_SIZE = 100; // OSS 支持更大的页面大小
+            const MAX_PAGES = 20;
+            
+            const s3Objects: S3Object[] = [];
+            let marker: string | undefined = undefined;
+            let pageCount = 0;
+            
+            console.log(`开始获取所有文件列表`);
+            
+            // 处理分页结果
+            while (pageCount < MAX_PAGES) {
+                const listParams: any = {
+                    prefix: this.settings.s3FilePath,
+                    'max-keys': PAGE_SIZE
+                };
+                
+                if (marker) {
+                    listParams.marker = marker;
+                }
+                
+                const result = await this.getClient().list(listParams, {});
+                const objects = result.objects || [];
+                
+                // 处理当前页的对象
+                for (const obj of objects) {
+                    if (obj.name && obj.lastModified && obj.size) {
+                        // 只处理 Markdown 文件
+                        if (!obj.name.endsWith('.md')) {
+                            continue;
+                        }
+                        
+                        // OSS 返回的 lastModified 是 ISO 字符串，需要转换为 Date
+                        const lastModified = new Date(obj.lastModified);
+                        
+                        s3Objects.push({
+                            key: obj.name,
+                            lastModified: lastModified,
+                            size: obj.size,
+                            // 添加ETag字段
+                            eTag: obj.etag
+                        });
+                    }
+                }
+                
+                console.log(`页面 ${pageCount + 1}: 处理 ${objects.length} 个对象`);
+                
+                // 检查是否有更多页
+                const isTruncated = result.isTruncated || false;
+                if (!isTruncated) {
+                    console.log('已到达最后一页');
+                    break;
+                }
+                
+                if (result.nextMarker) {
+                    marker = result.nextMarker;
+                }
+                pageCount++;
+            }
+            
+            if (pageCount >= MAX_PAGES) {
+                console.warn(`达到最大页数限制 (${MAX_PAGES})，可能还有更多文件未同步`);
+                new Notice(`已同步前 ${MAX_PAGES} 页文件，如需同步更多文件，请再次执行同步`);
+            }
+            
+            // 按时间戳排序
+            s3Objects.sort((a, b) => a.lastModified.getTime() - b.lastModified.getTime());
+            
+            console.log(`获取文件列表完成，共找到 ${s3Objects.length} 个文件`);
+            return s3Objects;
+        } catch (error) {
+            console.error('获取阿里云 OSS 文件列表失败:', error);
+            new Notice(`获取文件列表失败: ${error.message}`);
+            return [];
+        }
+    }
+    
+    /**
+     * 获取指定时间戳之后的文件列表（保留用于向后兼容）
      * @param startTimestamp 开始时间戳（毫秒）
      * @returns 对象列表
      */

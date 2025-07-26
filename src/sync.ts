@@ -27,32 +27,59 @@ export class DocumentSyncer {
     }
     
     /**
-     * 从 S3 同步文档
+     * 从 S3 同步文档（基于ETag的增量同步）
      */
     private async syncFromS3(): Promise<boolean> {
         try {
             // 确保同步文件夹存在
             await this.ensureSyncFolderExists();
             
-            // 获取上次同步时间戳，如果没有则使用 0（从未同步）
-            const startTimestamp = this.settings.lastSyncTimestamp || 0;
+            // 获取所有文件列表
+            const allS3Objects = await this.s3Client.listAllFiles();
             
-            // 获取文件列表
-            const s3Objects = await this.s3Client.listFiles(startTimestamp);
+            if (allS3Objects.length === 0) {
+                new Notice('存储桶中没有文档');
+                return true;
+            }
             
-            if (s3Objects.length === 0) {
+            // 筛选出需要同步的文件（新增或修改的文件）
+            const filesToSync: S3Object[] = [];
+            
+            // 如果没有ETag映射表，说明是首次同步，需要同步所有文件
+            const isFirstSync = !this.settings.fileETags || Object.keys(this.settings.fileETags).length === 0;
+            
+            if (isFirstSync) {
+                // 首次同步，同步所有文件
+                filesToSync.push(...allS3Objects);
+                new Notice(`首次同步，准备同步 ${allS3Objects.length} 个文档...`);
+            } else {
+                // 增量同步，只同步新增或修改的文件
+                for (const s3Obj of allS3Objects) {
+                    const localETag = this.settings.fileETags[s3Obj.key];
+                    // 如果本地没有该文件的ETag记录，或者ETag不匹配，说明是新增或修改的文件
+                    if (!localETag || localETag !== s3Obj.eTag) {
+                        filesToSync.push(s3Obj);
+                    }
+                }
+                new Notice(`增量同步，准备同步 ${filesToSync.length} 个文档...`);
+            }
+            
+            if (filesToSync.length === 0) {
                 new Notice('没有新文档需要同步');
                 return true;
             }
             
-            new Notice(`开始从 S3 同步 ${s3Objects.length} 个文档...`);
-            
             // 保存文档
             let successCount = 0;
             let skippedCount = 0;
-            let latestTimestamp = startTimestamp;
+            let updatedETags: Record<string, string> = {};
             
-            for (const s3Obj of s3Objects) {
+            // 复制现有的ETag映射表
+            if (this.settings.fileETags) {
+                updatedETags = { ...this.settings.fileETags };
+            }
+            
+            for (const s3Obj of filesToSync) {
                 // 下载文件内容
                 const content = await this.s3Client.downloadFile(s3Obj.key);
                 if (!content) {
@@ -74,14 +101,16 @@ export class DocumentSyncer {
                 const result = await this.saveDocument(doc);
                 if (result === 'created') {
                     successCount++;
-                    
-                    // 更新最新时间戳
-                    const objTimestamp = s3Obj.lastModified.getTime();
-                    if (objTimestamp > latestTimestamp) {
-                        latestTimestamp = objTimestamp;
+                    // 更新ETag映射表
+                    if (s3Obj.eTag) {
+                        updatedETags[s3Obj.key] = s3Obj.eTag;
                     }
                 } else if (result === 'skipped') {
                     skippedCount++;
+                    // 即使跳过也更新ETag映射表（可能是已存在的文件）
+                    if (s3Obj.eTag) {
+                        updatedETags[s3Obj.key] = s3Obj.eTag;
+                    }
                 }
             }
             
@@ -89,8 +118,8 @@ export class DocumentSyncer {
             const now = new Date();
             
             // 更新设置
-            this.settings.lastSyncTimestamp = latestTimestamp;
             this.settings.lastSyncTime = now.toISOString();
+            this.settings.fileETags = updatedETags;
             
             let noticeMessage = `同步完成：成功导入 ${successCount} 个新文档。`;
             if (skippedCount > 0) {
@@ -203,7 +232,7 @@ export class DocumentSyncer {
             // 检查文件是否已存在
             const existingFile = this.vault.getAbstractFileByPath(filePath);
             if (existingFile instanceof TFile) {
-                // 如果文件已存在，则跳过
+                // 如果文件已存在，跳过不覆盖
                 return 'skipped';
             }
             

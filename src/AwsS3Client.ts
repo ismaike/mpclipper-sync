@@ -125,7 +125,103 @@ export class AwsS3Client implements ICloudStorageClient {
     }
     
     /**
-     * 获取指定时间戳之后的文件列表
+     * 获取所有文件列表（用于ETag增量同步）
+     * @returns S3 对象列表
+     */
+    async listAllFiles(): Promise<S3Object[]> {
+        try {
+            if (!this.validateSettings()) {
+                return [];
+            }
+            
+            // 优化配置：减少单次请求大小，限制最大页数
+            const PAGE_SIZE = 50;
+            const MAX_PAGES = 20;
+            
+            const s3Objects: S3Object[] = [];
+            let continuationToken: string | undefined = undefined;
+            let pageCount = 0;
+            
+            console.log(`开始获取所有文件列表`);
+            
+            // 处理分页结果
+            while (pageCount < MAX_PAGES) {
+                const params: ListObjectsV2CommandInput = {
+                    Bucket: this.settings.s3BucketName,
+                    Prefix: this.settings.s3FilePath,
+                    MaxKeys: PAGE_SIZE,
+                    ...(continuationToken && { ContinuationToken: continuationToken })
+                };
+                
+                const response = await this.getClient().send(new ListObjectsV2Command(params));
+                const objects = response.Contents || [];
+                
+                // 处理当前页的对象
+                for (const obj of objects) {
+                    if (obj.Key && obj.LastModified && obj.Size) {
+                        // 只处理 Markdown 文件
+                        if (!obj.Key.endsWith('.md')) {
+                            continue;
+                        }
+                        
+                        s3Objects.push({
+                            key: obj.Key,
+                            lastModified: obj.LastModified,
+                            size: obj.Size,
+                            // 添加ETag字段
+                            eTag: obj.ETag ? obj.ETag.replace(/"/g, '') : undefined
+                        });
+                    }
+                }
+                
+                console.log(`页面 ${pageCount + 1}: 处理 ${objects.length} 个对象`);
+                
+                // 检查是否有更多页
+                if (!response.IsTruncated) {
+                    console.log('已到达最后一页');
+                    break;
+                }
+                
+                continuationToken = response.NextContinuationToken;
+                pageCount++;
+            }
+            
+            if (pageCount >= MAX_PAGES) {
+                console.warn(`达到最大页数限制 (${MAX_PAGES})，可能还有更多文件未同步`);
+                new Notice(`已同步前 ${MAX_PAGES} 页文件，如需同步更多文件，请再次执行同步`);
+            }
+            
+            // 按时间戳排序
+            s3Objects.sort((a, b) => a.lastModified.getTime() - b.lastModified.getTime());
+            
+            console.log(`获取文件列表完成，共找到 ${s3Objects.length} 个文件`);
+            return s3Objects;
+        } catch (error) {
+            console.error('获取 AWS S3 文件列表失败:', error);
+
+            // 提供更友好的错误信息
+            if (error.message && error.message.includes('SubtleCrypto')) {
+                new Notice('❌ 加密API错误：密钥格式可能不正确。请检查访问密钥和密钥格式，或尝试重新输入密钥。');
+                console.error('Web Crypto API 错误详情:', {
+                    message: error.message,
+                    stack: error.stack,
+                    accessKeyLength: this.settings.s3AccessKey?.length,
+                    secretKeyLength: this.settings.s3AccessSecret?.length
+                });
+            } else if (error.message && error.message.includes('CORS')) {
+                new Notice('CORS 错误：请配置存储桶的跨域访问策略。详情请查看插件文档。');
+            } else if (error.name === 'NetworkError' || error.message.includes('fetch')) {
+                new Notice('网络连接错误：请检查网络连接和存储桶配置。');
+            } else {
+                new Notice(`获取文件列表失败: ${error.message}`);
+            }
+
+            return [];
+        }
+    }
+    
+    /**
+     * 获取指定时间戳之后的文件列表（保留用于向后兼容）
      * @param startTimestamp 开始时间戳（毫秒）
      * @returns S3 对象列表
      */

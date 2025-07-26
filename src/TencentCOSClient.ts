@@ -84,7 +84,107 @@ export class TencentCOSClient implements ICloudStorageClient {
     }
     
     /**
-     * 获取指定时间戳之后的文件列表
+     * 获取所有文件列表（用于ETag增量同步）
+     * @returns 对象列表
+     */
+    async listAllFiles(): Promise<S3Object[]> {
+        try {
+            if (!this.validateSettings()) {
+                return [];
+            }
+            
+            // 优化配置：减少单次请求大小，限制最大页数
+            const PAGE_SIZE = 100; // COS 支持更大的页面大小
+            const MAX_PAGES = 20;
+            
+            const region = this.extractRegionFromEndpoint(this.settings.s3Endpoint);
+            const s3Objects: S3Object[] = [];
+            let marker: string | undefined = undefined;
+            let pageCount = 0;
+            
+            console.log(`开始获取所有文件列表`);
+            
+            // 处理分页结果
+            while (pageCount < MAX_PAGES) {
+                const listParams: any = {
+                    Bucket: this.settings.s3BucketName,
+                    Region: region,
+                    Prefix: this.settings.s3FilePath,
+                    MaxKeys: PAGE_SIZE
+                };
+                
+                if (marker) {
+                    listParams.Marker = marker;
+                }
+                
+                // 使用 Promise 包装回调函数
+                const result = await new Promise<any>((resolve, reject) => {
+                    this.getClient().getBucket(listParams, (err: any, data: any) => {
+                        if (err) {
+                            reject(err);
+                        } else {
+                            resolve(data);
+                        }
+                    });
+                });
+                
+                const objects = result.Contents || [];
+                
+                // 处理当前页的对象
+                for (const obj of objects) {
+                    if (obj.Key && obj.LastModified && obj.Size) {
+                        // 只处理 Markdown 文件
+                        if (!obj.Key.endsWith('.md')) {
+                            continue;
+                        }
+                        
+                        // COS 返回的 LastModified 是 ISO 字符串，需要转换为 Date
+                        const lastModified = new Date(obj.LastModified);
+                        
+                        s3Objects.push({
+                            key: obj.Key,
+                            lastModified: lastModified,
+                            size: parseInt(obj.Size) || 0, // 将字符串转换为数字
+                            // 添加ETag字段
+                            eTag: obj.ETag
+                        });
+                    }
+                }
+                
+                console.log(`页面 ${pageCount + 1}: 处理 ${objects.length} 个对象`);
+                
+                // 检查是否有更多页
+                const isTruncated = result.IsTruncated === 'true';
+                if (!isTruncated) {
+                    console.log('已到达最后一页');
+                    break;
+                }
+                
+                if (result.NextMarker) {
+                    marker = result.NextMarker;
+                }
+                pageCount++;
+            }
+            
+            if (pageCount >= MAX_PAGES) {
+                console.warn(`达到最大页数限制 (${MAX_PAGES})，可能还有更多文件未同步`);
+                new Notice(`已同步前 ${MAX_PAGES} 页文件，如需同步更多文件，请再次执行同步`);
+            }
+            
+            // 按时间戳排序
+            s3Objects.sort((a, b) => a.lastModified.getTime() - b.lastModified.getTime());
+            
+            console.log(`获取文件列表完成，共找到 ${s3Objects.length} 个文件`);
+            return s3Objects;
+        } catch (error) {
+            console.error('获取腾讯云 COS 文件列表失败:', error);
+            new Notice(`获取文件列表失败: ${error.message}`);
+            return [];
+        }
+    }
+    
+    /**
+     * 获取指定时间戳之后的文件列表（保留用于向后兼容）
      * @param startTimestamp 开始时间戳（毫秒）
      * @returns 对象列表
      */

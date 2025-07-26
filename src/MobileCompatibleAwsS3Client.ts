@@ -212,7 +212,118 @@ export class MobileCompatibleAwsS3Client implements ICloudStorageClient {
     }
     
     /**
-     * 获取指定时间戳之后的文件列表
+     * 获取所有文件列表（用于ETag增量同步）
+     * 针对移动端进行了优化
+     * @returns S3 对象列表
+     */
+    async listAllFiles(): Promise<S3Object[]> {
+        try {
+            if (!this.validateSettings()) {
+                return [];
+            }
+            
+            // 移动端优化配置：减少单次请求大小，限制最大页数
+            const envInfo = PlatformDetector.getEnvironmentInfo();
+            const PAGE_SIZE = envInfo.isMobile ? 25 : 50; // 移动端减少页面大小
+            const MAX_PAGES = envInfo.isMobile ? 10 : 20; // 移动端减少最大页数
+            
+            const s3Objects: S3Object[] = [];
+            let continuationToken: string | undefined = undefined;
+            let pageCount = 0;
+            
+            console.log(`开始获取所有文件列表（${envInfo.isMobile ? '移动端' : '桌面端'}）`);
+            
+            const client = await this.getClient();
+            
+            // 处理分页结果
+            while (pageCount < MAX_PAGES) {
+                const params: ListObjectsV2CommandInput = {
+                    Bucket: this.settings.s3BucketName,
+                    Prefix: this.settings.s3FilePath,
+                    MaxKeys: PAGE_SIZE,
+                    ...(continuationToken && { ContinuationToken: continuationToken })
+                };
+                
+                const response = await client.send(new ListObjectsV2Command(params));
+                const objects = response.Contents || [];
+                
+                // 处理当前页的对象
+                for (const obj of objects) {
+                    if (obj.Key && obj.LastModified && obj.Size) {
+                        // 只处理 Markdown 文件
+                        if (!obj.Key.endsWith('.md')) {
+                            continue;
+                        }
+                        
+                        s3Objects.push({
+                            key: obj.Key,
+                            lastModified: obj.LastModified,
+                            size: obj.Size,
+                            // 添加ETag字段
+                            eTag: obj.ETag ? obj.ETag.replace(/"/g, '') : undefined
+                        });
+                    }
+                }
+                
+                console.log(`页面 ${pageCount + 1}: 处理 ${objects.length} 个对象`);
+                
+                // 检查是否有更多页
+                if (!response.IsTruncated) {
+                    console.log('已到达最后一页');
+                    break;
+                }
+                
+                continuationToken = response.NextContinuationToken;
+                pageCount++;
+                
+                // 移动端添加页面间延迟，避免请求过快
+                if (envInfo.isMobile && pageCount < MAX_PAGES) {
+                    await new Promise(resolve => setTimeout(resolve, 100));
+                }
+            }
+            
+            if (pageCount >= MAX_PAGES) {
+                const message = `达到最大页数限制 (${MAX_PAGES})，可能还有更多文件未同步`;
+                console.warn(message);
+                if (envInfo.isMobile) {
+                    new Notice(`📱 ${message}`);
+                } else {
+                    new Notice(`已同步前 ${MAX_PAGES} 页文件，如需同步更多文件，请再次执行同步`);
+                }
+            }
+            
+            // 按时间戳排序
+            s3Objects.sort((a, b) => a.lastModified.getTime() - b.lastModified.getTime());
+            
+            console.log(`获取文件列表完成，共找到 ${s3Objects.length} 个文件`);
+            return s3Objects;
+        } catch (error) {
+            console.error('获取 AWS S3 文件列表失败:', error);
+            
+            const envInfo = PlatformDetector.getEnvironmentInfo();
+            
+            // 提供更友好的错误信息
+            if (error.message && error.message.includes('SubtleCrypto')) {
+                const message = envInfo.isMobile 
+                    ? '❌ 加密API错误（移动端）：请重启应用或检查网络连接。'
+                    : '❌ 加密API错误：密钥格式可能不正确。请检查访问密钥和密钥格式。';
+                new Notice(message);
+            } else if (error.message && error.message.includes('timeout')) {
+                new Notice(envInfo.isMobile ? '❌ 请求超时：移动端网络较慢，请稍后重试。' : '❌ 请求超时：请检查网络连接。');
+            } else if (error.message && error.message.includes('CORS')) {
+                new Notice('❌ CORS 错误：请配置存储桶的跨域访问策略。移动端对CORS要求更严格。');
+            } else if (error.name === 'NetworkError' || error.message.includes('fetch')) {
+                new Notice(envInfo.isMobile ? '❌ 网络错误：移动端网络不稳定，请检查连接。' : '❌ 网络连接错误：请检查网络连接。');
+            } else {
+                new Notice(`❌ 获取文件列表失败: ${error.message}`);
+            }
+
+            return [];
+        }
+    }
+    
+    /**
+     * 获取指定时间戳之后的文件列表（保留用于向后兼容）
      * 针对移动端进行了优化
      * @param startTimestamp 开始时间戳（毫秒）
      * @returns S3 对象列表

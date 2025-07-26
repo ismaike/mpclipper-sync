@@ -213,6 +213,19 @@ export class MainSettingTab extends PluginSettingTab {
                     }).open();
                 }));
                 
+        new Setting(containerEl)
+            .setName('重置ETag映射表')
+            .setDesc('清除本地ETag映射表，下次同步时将重新建立映射表（不会覆盖已存在的本地文件）')
+            .addButton(button => button
+                .setButtonText('重置')
+                .setWarning()
+                .onClick(async () => {
+                    this.plugin.settings.fileETags = {};
+                    await this.plugin.saveSettings();
+                    this.display(); // Refresh UI
+                    new Notice('ETag映射表已成功重置！');
+                }));
+                
         if (this.plugin.settings.lastSyncTimestamp > 0) {
             new Setting(containerEl)
                 .setName('上次同步时间戳')
