@@ -6,10 +6,10 @@ import { TencentCOSClient } from './TencentCOSClient';
 import { DocumentSyncerSettings } from './types';
 import { PlatformDetector } from './CryptoUtils';
 
-/**
+/** 
  * 云存储提供商类型
  */
-export type CloudProvider = 'aws' | 'aliyun' | 'tencent';
+export type CloudProvider = 'aws' | 'aliyun' | 'tencent' | 'minio';
 
 /**
  * 云存储客户端工厂类
@@ -24,7 +24,14 @@ export class CloudStorageClientFactory {
      * @returns 云存储客户端实例
      */
     static createClient(settings: DocumentSyncerSettings): ICloudStorageClient {
-        const provider = this.detectCloudProvider(settings.s3Endpoint);
+        // 使用用户明确指定的存储类型
+        let provider: CloudProvider = settings.storageType as unknown as CloudProvider;
+        
+        // 如果用户选择的是 s3，则自动检测具体的提供商
+        if (settings.storageType === 's3') {
+            provider = this.detectCloudProvider(settings.s3Endpoint);
+        }
+        
         const envInfo = PlatformDetector.getEnvironmentInfo();
         
         console.log(`检测到云存储提供商: ${provider}, endpoint: ${settings.s3Endpoint}`);
@@ -35,10 +42,24 @@ export class CloudStorageClientFactory {
                 return new AliyunOSSClient(settings);
             case 'tencent':
                 return new TencentCOSClient(settings);
+            case 'minio':
+                // MinIO 使用 AWS S3 客户端，但需要特殊配置
+                // Android设备强制使用兼容客户端
+                if (envInfo.isAndroid || envInfo.isMobile || envInfo.isWebView || !envInfo.hasSubtleCrypto) {
+                    console.log(`使用移动端兼容的AWS S3客户端连接 MinIO (Android强制: ${envInfo.isAndroid})`);
+                    return new MobileCompatibleAwsS3Client(settings);
+                } else {
+                    console.log('使用标准AWS S3客户端连接 MinIO');
+                    return new AwsS3Client(settings);
+                }
             case 'aws':
             default:
                 // 根据环境选择合适的AWS S3客户端
-                if (envInfo.isMobile || envInfo.isWebView || !envInfo.hasSubtleCrypto) {
+                // Android设备强制使用兼容客户端，即使SubtleCrypto可用
+                if (envInfo.isAndroid) {
+                    console.log('检测到Android设备，强制使用移动端兼容的AWS S3客户端');
+                    return new MobileCompatibleAwsS3Client(settings);
+                } else if (envInfo.isMobile || envInfo.isWebView || !envInfo.hasSubtleCrypto) {
                     console.log('使用移动端兼容的AWS S3客户端');
                     return new MobileCompatibleAwsS3Client(settings);
                 } else {
@@ -89,6 +110,8 @@ export class CloudStorageClientFactory {
                 return '阿里云 OSS';
             case 'tencent':
                 return '腾讯云 COS';
+            case 'minio':
+                return 'MinIO';
             case 'aws':
             default:
                 return 'AWS S3';

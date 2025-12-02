@@ -32,14 +32,16 @@ export class AwsS3Client implements ICloudStorageClient {
     private getClient(): S3Client {
         if (!this.client) {
             // 检查是否是 Cloudflare R2
-            const isCloudflareR2 = this.settings.s3Endpoint?.includes('r2.cloudflarestorage.com');
+            const isCloudflareR2 = this.settings.s3Endpoint && this.settings.s3Endpoint.includes('r2.cloudflarestorage.com');
 
             // 确保密钥格式正确，避免 Web Crypto API 错误
             const accessKeyId = this.ensureStringFormat(this.settings.s3AccessKey);
             const secretAccessKey = this.ensureStringFormat(this.settings.s3AccessSecret);
 
             this.client = new S3Client({
-                region: this.settings.s3Region || (isCloudflareR2 ? 'auto' : 'us-east-1'),
+                // MinIO 不需要特定 region，使用默认值
+                region: this.settings.storageType === 'minio' ? 'us-east-1' : 
+                       (this.settings.s3Region || (isCloudflareR2 ? 'auto' : 'us-east-1')),
                 endpoint: this.settings.s3Endpoint,
                 credentials: {
                     accessKeyId: accessKeyId,
@@ -59,7 +61,11 @@ export class AwsS3Client implements ICloudStorageClient {
                     requestTimeout: 30000,
                     // 确保在 Obsidian 环境中正确处理请求
                     ...(isCloudflareR2 ? { httpsAgent: undefined } : {})
-                }
+                },
+                // MinIO 需要使用路径样式
+                ...(this.settings.storageType === 'minio' && {
+                    forcePathStyle: true
+                })
             });
         }
         return this.client;
@@ -134,18 +140,17 @@ export class AwsS3Client implements ICloudStorageClient {
                 return [];
             }
             
-            // 优化配置：减少单次请求大小，限制最大页数
-            const PAGE_SIZE = 50;
-            const MAX_PAGES = 20;
+            // 移除分页限制，实现真正的全量同步
+            const PAGE_SIZE = 100; // 增大页面大小提高效率
             
             const s3Objects: S3Object[] = [];
             let continuationToken: string | undefined = undefined;
             let pageCount = 0;
             
-            console.log(`开始获取所有文件列表`);
+            console.log(`开始获取所有文件列表（无分页限制）`);
             
-            // 处理分页结果
-            while (pageCount < MAX_PAGES) {
+            // 处理所有分页结果，直到获取完所有文件
+            do {
                 const params: ListObjectsV2CommandInput = {
                     Bucket: this.settings.s3BucketName,
                     Prefix: this.settings.s3FilePath,
@@ -174,27 +179,27 @@ export class AwsS3Client implements ICloudStorageClient {
                     }
                 }
                 
-                console.log(`页面 ${pageCount + 1}: 处理 ${objects.length} 个对象`);
+                pageCount++;
+                console.log(`页面 ${pageCount}: 处理 ${objects.length} 个对象，累计找到 ${s3Objects.length} 个Markdown文件`);
                 
                 // 检查是否有更多页
                 if (!response.IsTruncated) {
-                    console.log('已到达最后一页');
+                    console.log('已到达最后一页，文件列表获取完成');
                     break;
                 }
                 
                 continuationToken = response.NextContinuationToken;
-                pageCount++;
-            }
-            
-            if (pageCount >= MAX_PAGES) {
-                console.warn(`达到最大页数限制 (${MAX_PAGES})，可能还有更多文件未同步`);
-                new Notice(`已同步前 ${MAX_PAGES} 页文件，如需同步更多文件，请再次执行同步`);
-            }
+                
+                // 添加轻微延迟避免请求过快
+                if (pageCount % 10 === 0) {
+                    await new Promise(resolve => setTimeout(resolve, 100));
+                }
+            } while (continuationToken);
             
             // 按时间戳排序
             s3Objects.sort((a, b) => a.lastModified.getTime() - b.lastModified.getTime());
             
-            console.log(`获取文件列表完成，共找到 ${s3Objects.length} 个文件`);
+            console.log(`获取文件列表完成，共处理 ${pageCount} 页，找到 ${s3Objects.length} 个Markdown文件`);
             return s3Objects;
         } catch (error) {
             console.error('获取 AWS S3 文件列表失败:', error);

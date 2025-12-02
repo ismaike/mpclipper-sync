@@ -1,11 +1,13 @@
 import { Notice, TFile, TFolder, Vault } from 'obsidian';
 import { S3ApiClient } from './s3Client';
-import { Document, DocumentSyncerSettings, S3Object } from './types';
+import { Document, DocumentSyncerSettings, S3Object, SyncProgress, SyncStatus, FileSyncResult, FileSyncStatus, ResumeState } from './types';
 
 export class DocumentSyncer {
     private settings: DocumentSyncerSettings;
     private vault: Vault;
     private s3Client: S3ApiClient;
+    private currentProgress: SyncProgress | null = null;
+    private isAborted = false;
 
     constructor(settings: DocumentSyncerSettings, vault: Vault) {
         this.settings = settings;
@@ -27,63 +29,223 @@ export class DocumentSyncer {
     }
     
     /**
-     * 从 S3 同步文档（基于ETag的增量同步）
+     * 从 S3 同步文档（优化版本）
      */
     private async syncFromS3(): Promise<boolean> {
+        const startTime = Date.now();
+        
         try {
             // 确保同步文件夹存在
             await this.ensureSyncFolderExists();
+            
+            // 初始化进度
+            this.currentProgress = this.initializeProgress();
+            this.updateProgress({ status: 'listing' });
+            
+            new Notice('📋 正在获取文件列表...');
             
             // 获取所有文件列表
             const allS3Objects = await this.s3Client.listAllFiles();
             
             if (allS3Objects.length === 0) {
                 new Notice('存储桶中没有文档');
+                this.updateProgress({ status: 'completed' });
                 return true;
             }
             
-            // 筛选出需要同步的文件（新增或修改的文件）
-            const filesToSync: S3Object[] = [];
+            // 计算总字节数
+            const totalBytes = allS3Objects.reduce((sum, obj) => sum + obj.size, 0);
             
-            // 如果没有ETag映射表，说明是首次同步，需要同步所有文件
-            const isFirstSync = !this.settings.fileETags || Object.keys(this.settings.fileETags).length === 0;
-            
-            if (isFirstSync) {
-                // 首次同步，同步所有文件
-                filesToSync.push(...allS3Objects);
-                new Notice(`首次同步，准备同步 ${allS3Objects.length} 个文档...`);
-            } else {
-                // 增量同步，只同步新增或修改的文件
-                for (const s3Obj of allS3Objects) {
-                    const localETag = this.settings.fileETags[s3Obj.key];
-                    // 如果本地没有该文件的ETag记录，或者ETag不匹配，说明是新增或修改的文件
-                    if (!localETag || localETag !== s3Obj.eTag) {
-                        filesToSync.push(s3Obj);
-                    }
-                }
-                new Notice(`增量同步，准备同步 ${filesToSync.length} 个文档...`);
-            }
+            // 筛选出需要同步的文件
+            const filesToSync = this.filterFilesToSync(allS3Objects);
             
             if (filesToSync.length === 0) {
                 new Notice('没有新文档需要同步');
+                this.updateProgress({ status: 'completed' });
                 return true;
             }
             
-            // 保存文档
-            let successCount = 0;
-            let skippedCount = 0;
-            let updatedETags: Record<string, string> = {};
+            // 更新进度信息
+            this.updateProgress({
+                status: 'syncing',
+                totalFiles: filesToSync.length,
+                totalBytes: totalBytes
+            });
             
-            // 复制现有的ETag映射表
-            if (this.settings.fileETags) {
-                updatedETags = { ...this.settings.fileETags };
+            const isFirstSync = !this.settings.fileETags || Object.keys(this.settings.fileETags).length === 0;
+            new Notice(`${isFirstSync ? '首次' : '增量'}同步：准备同步 ${filesToSync.length} 个文档...`);
+            
+            // 检查是否需要断点续传
+            const startIndex = this.getResumeStartIndex(filesToSync);
+            if (startIndex > 0) {
+                new Notice(`🔄 检测到未完成的同步，从第 ${startIndex + 1} 个文件继续...`);
             }
             
-            for (const s3Obj of filesToSync) {
+            // 并发同步文件
+            const results = await this.syncFilesWithConcurrency(filesToSync, startIndex);
+            
+            // 统计结果
+            const stats = this.calculateSyncStats(results);
+            
+            // 更新同步统计
+            await this.updateSyncStatistics(startTime, stats);
+            
+            // 清理断点续传状态
+            this.settings.resumeState = undefined;
+            
+            // 完成同步
+            this.updateProgress({ status: 'completed' });
+            
+            // 显示同步结果
+            this.showSyncResults(stats);
+            
+            return true;
+        } catch (error) {
+            console.error('从 S3 同步文档失败:', error);
+            this.updateProgress({ status: 'failed' });
+            new Notice(`从 S3 同步文档失败: ${error.message}`);
+            return false;
+        } finally {
+            this.currentProgress = null;
+        }
+    }
+
+    /**
+     * 筛选需要同步的文件
+     */
+    private filterFilesToSync(allS3Objects: S3Object[]): S3Object[] {
+        const filesToSync: S3Object[] = [];
+        
+        // 如果没有ETag映射表，说明是首次同步，需要同步所有文件
+        const isFirstSync = !this.settings.fileETags || Object.keys(this.settings.fileETags).length === 0;
+        
+        if (isFirstSync) {
+            return [...allS3Objects];
+        }
+        
+        // 增量同步，只同步新增或修改的文件
+        for (const s3Obj of allS3Objects) {
+            const localETag = this.settings.fileETags[s3Obj.key];
+            // 如果本地没有该文件的ETag记录，或者ETag不匹配，说明是新增或修改的文件
+            if (!localETag || localETag !== s3Obj.eTag) {
+                filesToSync.push(s3Obj);
+            }
+        }
+        
+        return filesToSync;
+    }
+
+    /**
+     * 获取断点续传的起始索引
+     */
+    private getResumeStartIndex(filesToSync: S3Object[]): number {
+        if (!this.settings.resumeState) {
+            return 0;
+        }
+        
+        const resumeState = this.settings.resumeState;
+        const now = Date.now();
+        
+        // 如果断点续传状态超过1小时，则重新开始
+        if (now - resumeState.timestamp > 60 * 60 * 1000) {
+            console.log('断点续传状态过期，重新开始同步');
+            return 0;
+        }
+        
+        // 找到上次处理的位置
+        return Math.max(0, resumeState.lastProcessedIndex);
+    }
+
+    /**
+     * 并发同步文件
+     */
+    private async syncFilesWithConcurrency(filesToSync: S3Object[], startIndex: number): Promise<FileSyncResult[]> {
+        const results: FileSyncResult[] = [];
+        const concurrency = Math.min(this.settings.concurrentDownloads || 3, 5); // 最大5个并发
+        const totalFiles = filesToSync.length;
+        
+        console.log(`开始并发同步，并发数: ${concurrency}，总文件数: ${totalFiles}，起始位置: ${startIndex}`);
+        
+        // 分批处理文件
+        for (let i = startIndex; i < totalFiles && !this.isAborted; i += concurrency) {
+            const batch = filesToSync.slice(i, Math.min(i + concurrency, totalFiles));
+            
+            // 并发处理当前批次
+            const batchPromises = batch.map(async (s3Obj, batchIndex) => {
+                const globalIndex = i + batchIndex;
+                return await this.syncSingleFileWithRetry(s3Obj, globalIndex, totalFiles);
+            });
+            
+            const batchResults = await Promise.allSettled(batchPromises);
+            
+            // 处理批次结果
+            for (let j = 0; j < batchResults.length; j++) {
+                const result = batchResults[j];
+                const globalIndex = i + j;
+                
+                if (result.status === 'fulfilled') {
+                    results.push(result.value);
+                    
+                    // 立即更新ETag（增量更新）
+                    if (result.value.status === 'completed' || result.value.status === 'skipped') {
+                        const s3Obj = batch[j];
+                        if (s3Obj.eTag) {
+                            this.settings.fileETags[s3Obj.key] = s3Obj.eTag;
+                        }
+                    }
+                } else {
+                    // 处理被拒绝的 Promise
+                    const s3Obj = batch[j];
+                    results.push({
+                        key: s3Obj.key,
+                        status: 'failed',
+                        error: result.reason?.message || '未知错误'
+                    });
+                }
+                
+                // 更新断点续传状态
+                await this.updateResumeState(globalIndex, results);
+            }
+            
+            // 更新进度
+            this.updateProgress({
+                completedFiles: results.filter(r => r.status === 'completed').length,
+                failedFiles: results.filter(r => r.status === 'failed').length,
+                skippedFiles: results.filter(r => r.status === 'skipped').length
+            });
+            
+            // 批次间添加小延迟，避免过载
+            if (i + concurrency < totalFiles) {
+                await new Promise(resolve => setTimeout(resolve, 100));
+            }
+        }
+        
+        return results;
+    }
+
+    /**
+     * 同步单个文件（带重试机制）
+     */
+    private async syncSingleFileWithRetry(s3Obj: S3Object, index: number, total: number): Promise<FileSyncResult> {
+        const maxRetries = 3;
+        const startTime = Date.now();
+        
+        // 更新当前处理的文件
+        this.updateProgress({ currentFile: s3Obj.key });
+        
+        for (let attempt = 1; attempt <= maxRetries; attempt++) {
+            try {
+                // 检查是否被中止
+                if (this.isAborted) {
+                    return { key: s3Obj.key, status: 'failed', error: '同步被中止' };
+                }
+                
+                console.log(`[${index + 1}/${total}] ${attempt > 1 ? `重试${attempt-1}` : ''}下载: ${s3Obj.key}`);
+                
                 // 下载文件内容
                 const content = await this.s3Client.downloadFile(s3Obj.key);
                 if (!content) {
-                    continue;
+                    throw new Error('文件内容为空');
                 }
                 
                 // 构建文档对象
@@ -98,40 +260,184 @@ export class DocumentSyncer {
                 };
                 
                 // 保存文档
-                const result = await this.saveDocument(doc);
-                if (result === 'created') {
-                    successCount++;
-                    // 更新ETag映射表
-                    if (s3Obj.eTag) {
-                        updatedETags[s3Obj.key] = s3Obj.eTag;
-                    }
-                } else if (result === 'skipped') {
-                    skippedCount++;
-                    // 即使跳过也更新ETag映射表（可能是已存在的文件）
-                    if (s3Obj.eTag) {
-                        updatedETags[s3Obj.key] = s3Obj.eTag;
-                    }
+                const saveResult = await this.saveDocument(doc);
+                const duration = Date.now() - startTime;
+                
+                if (saveResult === 'created') {
+                    return { 
+                        key: s3Obj.key, 
+                        status: 'completed', 
+                        size: s3Obj.size,
+                        duration 
+                    };
+                } else if (saveResult === 'skipped') {
+                    return { 
+                        key: s3Obj.key, 
+                        status: 'skipped', 
+                        size: s3Obj.size,
+                        duration 
+                    };
+                } else {
+                    throw new Error('保存文档失败');
                 }
+                
+            } catch (error) {
+                console.warn(`[${index + 1}/${total}] 第${attempt}次尝试失败: ${s3Obj.key}`, error);
+                
+                if (attempt === maxRetries) {
+                    const duration = Date.now() - startTime;
+                    return { 
+                        key: s3Obj.key, 
+                        status: 'failed', 
+                        error: error.message,
+                        duration 
+                    };
+                }
+                
+                // 重试前等待
+                await new Promise(resolve => setTimeout(resolve, 1000 * attempt));
             }
-            
-            // 更新同步状态
-            const now = new Date();
-            
-            // 更新设置
-            this.settings.lastSyncTime = now.toISOString();
-            this.settings.fileETags = updatedETags;
-            
-            let noticeMessage = `同步完成：成功导入 ${successCount} 个新文档。`;
-            if (skippedCount > 0) {
-                noticeMessage += `\n${skippedCount} 个文件因已存在而被跳过。`;
-            }
-            new Notice(noticeMessage);
-            return true;
-        } catch (error) {
-            console.error('从 S3 同步文档失败:', error);
-            new Notice(`从 S3 同步文档失败: ${error.message}`);
-            return false;
         }
+        
+        // 这行理论上不会执行到
+        return { key: s3Obj.key, status: 'failed', error: '未知错误' };
+    }
+
+    /**
+     * 更新断点续传状态
+     */
+    private async updateResumeState(lastProcessedIndex: number, results: FileSyncResult[]): Promise<void> {
+        this.settings.resumeState = {
+            lastProcessedIndex,
+            processedFiles: results.filter(r => r.status === 'completed' || r.status === 'skipped').map(r => r.key),
+            failedFiles: results.filter(r => r.status === 'failed').map(r => r.key),
+            timestamp: Date.now()
+        };
+        
+        // 立即保存设置
+        try {
+            // 这里需要调用插件的保存设置方法
+            // 暂时先不保存，避免频繁IO
+        } catch (error) {
+            console.warn('保存断点续传状态失败:', error);
+        }
+    }
+
+    /**
+     * 计算同步统计
+     */
+    private calculateSyncStats(results: FileSyncResult[]) {
+        return {
+            total: results.length,
+            completed: results.filter(r => r.status === 'completed').length,
+            skipped: results.filter(r => r.status === 'skipped').length,
+            failed: results.filter(r => r.status === 'failed').length,
+            totalBytes: results.filter(r => r.size).reduce((sum, r) => sum + (r.size || 0), 0),
+            averageDuration: results.filter(r => r.duration).reduce((sum, r) => sum + (r.duration || 0), 0) / results.length
+        };
+    }
+
+    /**
+     * 更新同步统计信息
+     */
+    private async updateSyncStatistics(startTime: number, stats: any): Promise<void> {
+        const duration = Date.now() - startTime;
+        
+        this.settings.syncStats.totalSyncs++;
+        this.settings.syncStats.lastSyncDuration = duration;
+        this.settings.syncStats.totalFilesDownloaded += stats.completed;
+        this.settings.syncStats.totalBytesDownloaded += stats.totalBytes;
+        
+        // 计算平均同步时间
+        if (this.settings.syncStats.averageSyncDuration === 0) {
+            this.settings.syncStats.averageSyncDuration = duration;
+        } else {
+            this.settings.syncStats.averageSyncDuration = 
+                (this.settings.syncStats.averageSyncDuration + duration) / 2;
+        }
+        
+        // 更新时间戳
+        this.settings.lastSyncTime = new Date().toISOString();
+        this.settings.lastSyncTimestamp = Date.now();
+    }
+
+    /**
+     * 显示同步结果
+     */
+    private showSyncResults(stats: any): void {
+        const { completed, skipped, failed, total } = stats;
+        const duration = this.settings.syncStats.lastSyncDuration;
+        const durationText = duration > 60000 ? `${Math.round(duration/60000)}分钟` : `${Math.round(duration/1000)}秒`;
+        
+        let message = `✅ 同步完成 (耗时${durationText})：`;
+        
+        if (completed > 0) {
+            message += `\n• 新增文档：${completed} 个`;
+        }
+        if (skipped > 0) {
+            message += `\n• 跳过文档：${skipped} 个`;
+        }
+        if (failed > 0) {
+            message += `\n• 失败文档：${failed} 个`;
+        }
+        
+        new Notice(message);
+        
+        if (failed > 0) {
+            console.warn(`有 ${failed} 个文件同步失败，建议重新同步`);
+        }
+    }
+
+    /**
+     * 初始化进度
+     */
+    private initializeProgress(): SyncProgress {
+        return {
+            status: 'idle',
+            totalFiles: 0,
+            completedFiles: 0,
+            failedFiles: 0,
+            skippedFiles: 0,
+            startTime: Date.now(),
+            lastUpdateTime: Date.now(),
+            bytesDownloaded: 0,
+            totalBytes: 0
+        };
+    }
+
+    /**
+     * 更新进度
+     */
+    private updateProgress(updates: Partial<SyncProgress>): void {
+        if (!this.currentProgress) return;
+        
+        Object.assign(this.currentProgress, updates, { lastUpdateTime: Date.now() });
+        
+        // 计算预估剩余时间
+        if (this.currentProgress.totalFiles > 0 && this.currentProgress.completedFiles > 0) {
+            const elapsed = Date.now() - this.currentProgress.startTime;
+            const rate = this.currentProgress.completedFiles / elapsed;
+            const remaining = this.currentProgress.totalFiles - this.currentProgress.completedFiles;
+            this.currentProgress.estimatedTimeRemaining = remaining / rate;
+        }
+    }
+
+    /**
+     * 获取当前同步进度
+     */
+    public getCurrentProgress(): SyncProgress | null {
+        return this.currentProgress;
+    }
+
+    /**
+     * 中止同步
+     */
+    public abortSync(): void {
+        this.isAborted = true;
+        if (this.currentProgress) {
+            this.updateProgress({ status: 'paused' });
+        }
+        new Notice('⏸️ 同步已暂停');
     }
 
     /**

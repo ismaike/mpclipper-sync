@@ -35,31 +35,54 @@ export class MobileCompatibleAwsS3Client implements ICloudStorageClient {
             return;
         }
 
+        const envInfo = PlatformDetector.getEnvironmentInfo();
+
         try {
+            console.log('开始初始化移动端兼容AWS S3客户端', { envInfo });
+            
+            // Android设备需要更多的初始化时间
+            if (envInfo.isAndroid) {
+                console.log('检测到Android设备，使用Android专门的初始化策略');
+                // Android设备等待更长时间确保WebView环境稳定
+                await new Promise(resolve => setTimeout(resolve, 1000));
+            }
+
             // 初始化加密环境
             await CryptoUtils.initialize();
             
-            // 多次检查加密环境是否就绪，给polyfill更多时间
+            // 多次检查加密环境是否就绪，Android需要更多重试
             let retryCount = 0;
-            const maxRetries = 3;
+            const maxRetries = envInfo.isAndroid ? 10 : 5; // Android设备允许更多重试
+            const retryDelay = envInfo.isAndroid ? 500 : 200; // Android使用更长的重试间隔
             
             while (!CryptoUtils.isReady() && retryCount < maxRetries) {
-                console.log(`等待加密环境就绪，重试 ${retryCount + 1}/${maxRetries}`);
-                await new Promise(resolve => setTimeout(resolve, 200));
+                console.log(`等待加密环境就绪，重试 ${retryCount + 1}/${maxRetries} (${envInfo.isAndroid ? 'Android' : 'Other'})`);
+                await new Promise(resolve => setTimeout(resolve, retryDelay));
                 retryCount++;
             }
             
             if (!CryptoUtils.isReady()) {
                 const diagnosticInfo = CryptoUtils.getDiagnosticInfo();
                 console.error('加密环境初始化失败，诊断信息:', diagnosticInfo);
-                throw new Error(`加密环境初始化失败。环境信息: ${JSON.stringify(diagnosticInfo.environment)}`);
+                
+                if (envInfo.isAndroid) {
+                    throw new Error(`Android设备加密环境初始化失败。这可能是由于Android WebView的限制。建议：\n1. 重启Obsidian应用\n2. 检查网络连接\n3. 确保Obsidian是最新版本\n\n技术信息: ${JSON.stringify(diagnosticInfo.environment)}`);
+                } else {
+                    throw new Error(`加密环境初始化失败。环境信息: ${JSON.stringify(diagnosticInfo.environment)}`);
+                }
             }
 
             this.isInitialized = true;
-            console.log('移动端兼容AWS S3客户端初始化完成');
+            console.log(`移动端兼容AWS S3客户端初始化完成 (${envInfo.isAndroid ? 'Android优化模式' : '标准移动端模式'})`);
         } catch (error) {
             console.error('AWS S3客户端初始化失败:', error);
-            throw error;
+            
+            // Android设备提供更详细的错误信息和解决建议
+            if (envInfo.isAndroid) {
+                throw new Error(`Android设备同步功能初始化失败: ${error.message}\n\n建议解决方案:\n1. 完全关闭并重新打开Obsidian\n2. 检查网络连接是否稳定\n3. 尝试切换到WiFi网络\n4. 清除Obsidian应用缓存后重试`);
+            } else {
+                throw error;
+            }
         }
     }
     
@@ -74,7 +97,7 @@ export class MobileCompatibleAwsS3Client implements ICloudStorageClient {
         
         if (!this.client) {
             // 检查是否是 Cloudflare R2
-            const isCloudflareR2 = this.settings.s3Endpoint?.includes('r2.cloudflarestorage.com');
+            const isCloudflareR2 = this.settings.s3Endpoint && this.settings.s3Endpoint.includes('r2.cloudflarestorage.com');
             
             // 获取环境信息用于优化配置
             const envInfo = PlatformDetector.getEnvironmentInfo();
@@ -86,7 +109,9 @@ export class MobileCompatibleAwsS3Client implements ICloudStorageClient {
 
             // 移动端优化的客户端配置
             const clientConfig: any = {
-                region: this.settings.s3Region || (isCloudflareR2 ? 'auto' : 'us-east-1'),
+                // MinIO 不需要特定 region，使用默认值
+                region: this.settings.storageType === 'minio' ? 'us-east-1' : 
+                       (this.settings.s3Region || (isCloudflareR2 ? 'auto' : 'us-east-1')),
                 endpoint: this.settings.s3Endpoint,
                 credentials: {
                     accessKeyId: accessKeyId,
@@ -115,6 +140,10 @@ export class MobileCompatibleAwsS3Client implements ICloudStorageClient {
                         base: 300, // 减少基础延迟
                         customBackoff: (retryCount: number) => Math.min(1000, 300 * Math.pow(2, retryCount))
                     }
+                }),
+                // MinIO 需要使用路径样式
+                ...(this.settings.storageType === 'minio' && {
+                    forcePathStyle: true
                 })
             };
 
@@ -222,21 +251,20 @@ export class MobileCompatibleAwsS3Client implements ICloudStorageClient {
                 return [];
             }
             
-            // 移动端优化配置：减少单次请求大小，限制最大页数
+            // 移动端优化配置：适度减少页面大小，但移除分页限制
             const envInfo = PlatformDetector.getEnvironmentInfo();
-            const PAGE_SIZE = envInfo.isMobile ? 25 : 50; // 移动端减少页面大小
-            const MAX_PAGES = envInfo.isMobile ? 10 : 20; // 移动端减少最大页数
+            const PAGE_SIZE = envInfo.isMobile ? 50 : 100; // 移动端适度减少页面大小
             
             const s3Objects: S3Object[] = [];
             let continuationToken: string | undefined = undefined;
             let pageCount = 0;
             
-            console.log(`开始获取所有文件列表（${envInfo.isMobile ? '移动端' : '桌面端'}）`);
+            console.log(`开始获取所有文件列表（${envInfo.isMobile ? '移动端' : '桌面端'}，无分页限制）`);
             
             const client = await this.getClient();
             
-            // 处理分页结果
-            while (pageCount < MAX_PAGES) {
+            // 处理所有分页结果，使用while循环而不是do-while
+            while (true) {
                 const params: ListObjectsV2CommandInput = {
                     Bucket: this.settings.s3BucketName,
                     Prefix: this.settings.s3FilePath,
@@ -265,37 +293,30 @@ export class MobileCompatibleAwsS3Client implements ICloudStorageClient {
                     }
                 }
                 
-                console.log(`页面 ${pageCount + 1}: 处理 ${objects.length} 个对象`);
+                pageCount++;
+                console.log(`页面 ${pageCount}: 处理 ${objects.length} 个对象，累计找到 ${s3Objects.length} 个Markdown文件`);
                 
                 // 检查是否有更多页
                 if (!response.IsTruncated) {
-                    console.log('已到达最后一页');
+                    console.log('已到达最后一页，文件列表获取完成');
                     break;
                 }
                 
                 continuationToken = response.NextContinuationToken;
-                pageCount++;
                 
                 // 移动端添加页面间延迟，避免请求过快
-                if (envInfo.isMobile && pageCount < MAX_PAGES) {
-                    await new Promise(resolve => setTimeout(resolve, 100));
-                }
-            }
-            
-            if (pageCount >= MAX_PAGES) {
-                const message = `达到最大页数限制 (${MAX_PAGES})，可能还有更多文件未同步`;
-                console.warn(message);
                 if (envInfo.isMobile) {
-                    new Notice(`📱 ${message}`);
-                } else {
-                    new Notice(`已同步前 ${MAX_PAGES} 页文件，如需同步更多文件，请再次执行同步`);
+                    await new Promise(resolve => setTimeout(resolve, 200));
+                } else if (pageCount % 10 === 0) {
+                    // 桌面端每10页添加小延迟
+                    await new Promise(resolve => setTimeout(resolve, 100));
                 }
             }
             
             // 按时间戳排序
             s3Objects.sort((a, b) => a.lastModified.getTime() - b.lastModified.getTime());
             
-            console.log(`获取文件列表完成，共找到 ${s3Objects.length} 个文件`);
+            console.log(`获取文件列表完成，共处理 ${pageCount} 页，找到 ${s3Objects.length} 个Markdown文件`);
             return s3Objects;
         } catch (error) {
             console.error('获取 AWS S3 文件列表失败:', error);

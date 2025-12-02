@@ -54,7 +54,36 @@ export default class DocumentSyncerPlugin extends Plugin {
 
     async loadSettings() {
         const data = await this.loadData();
+        
+        // 合并默认设置和用户设置，确保向后兼容
         this.settings = Object.assign({}, DEFAULT_SETTINGS, data);
+        
+        // 向后兼容：确保新字段有默认值
+        if (!this.settings.concurrentDownloads) {
+            this.settings.concurrentDownloads = 3;
+        }
+        
+        if (!this.settings.syncStats) {
+            this.settings.syncStats = {
+                totalSyncs: 0,
+                lastSyncDuration: 0,
+                averageSyncDuration: 0,
+                totalFilesDownloaded: 0,
+                totalBytesDownloaded: 0
+            };
+        }
+        
+        if (!this.settings.fileETags) {
+            this.settings.fileETags = {};
+        }
+        
+        // 清理过期的断点续传状态（超过1小时的）
+        if (this.settings.resumeState && 
+            Date.now() - this.settings.resumeState.timestamp > 60 * 60 * 1000) {
+            console.log('清理过期的断点续传状态');
+            this.settings.resumeState = undefined;
+            await this.saveSettings();
+        }
     }
 
     async saveSettings() {
@@ -79,10 +108,13 @@ export default class DocumentSyncerPlugin extends Plugin {
             // 在同步前显示通知
             new Notice('开始同步文档...');
             
+            // 重新创建同步器以使用最新设置
+            this.syncer = new DocumentSyncer(this.settings, this.app.vault);
+            
             // 执行同步
             const success = await this.syncer.syncDocuments();
             
-            // 如果同步成功，保存设置
+            // 如果同步成功，保存设置（包含更新的ETag映射表和统计信息）
             if (success) {
                 await this.saveSettings();
             }
@@ -95,6 +127,22 @@ export default class DocumentSyncerPlugin extends Plugin {
         } finally {
             // 无论同步成功还是失败，都重置同步状态
             this.isSyncing = false;
+        }
+    }
+
+    /**
+     * 获取当前同步进度
+     */
+    public getSyncProgress() {
+        return this.syncer?.getCurrentProgress() || null;
+    }
+
+    /**
+     * 中止同步
+     */
+    public abortSync(): void {
+        if (this.syncer && this.isSyncing) {
+            this.syncer.abortSync();
         }
     }
 

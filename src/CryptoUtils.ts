@@ -26,6 +26,22 @@ export class PlatformDetector {
     }
 
     /**
+     * 检测是否为Android设备
+     */
+    static isAndroid(): boolean {
+        const userAgent = navigator.userAgent.toLowerCase();
+        return /android/.test(userAgent);
+    }
+
+    /**
+     * 检测是否为iOS设备
+     */
+    static isiOS(): boolean {
+        const userAgent = navigator.userAgent.toLowerCase();
+        return /iphone|ipad|ipod/.test(userAgent);
+    }
+
+    /**
      * 检测是否在WebView环境
      */
     static isWebView(): boolean {
@@ -36,9 +52,15 @@ export class PlatformDetector {
             return !userAgent.includes('Safari/') || userAgent.includes('WebView');
         }
         
-        // Android WebView检测
+        // Android WebView检测（更严格的检测）
         if (/android/.test(userAgent.toLowerCase())) {
-            return userAgent.includes('wv') || !userAgent.includes('Chrome/');
+            // 多种Android WebView特征检测
+            return userAgent.includes('wv') || 
+                   !userAgent.includes('Chrome/') || 
+                   userAgent.includes('Version/') ||
+                   userAgent.includes('WebView') ||
+                   // Obsidian Android特征
+                   userAgent.includes('obsidian');
         }
         
         return false;
@@ -61,6 +83,8 @@ export class PlatformDetector {
      */
     static getEnvironmentInfo(): {
         isMobile: boolean;
+        isAndroid: boolean;
+        isiOS: boolean;
         isWebView: boolean;
         hasSubtleCrypto: boolean;
         userAgent: string;
@@ -68,6 +92,8 @@ export class PlatformDetector {
     } {
         return {
             isMobile: this.isMobile(),
+            isAndroid: this.isAndroid(),
+            isiOS: this.isiOS(),
             isWebView: this.isWebView(),
             hasSubtleCrypto: this.isSubtleCryptoAvailable(),
             userAgent: navigator.userAgent,
@@ -111,35 +137,79 @@ export class CryptoUtils {
             return;
         }
 
+        const envInfo = PlatformDetector.getEnvironmentInfo();
+        console.log('正在安装crypto polyfill，环境:', envInfo);
+
         try {
+            // Android设备需要更多的初始化时间
+            if (envInfo.isAndroid) {
+                console.log('检测到Android设备，使用Android优化的polyfill策略');
+                // Android设备等待更长时间让WebView环境稳定
+                await new Promise(resolve => setTimeout(resolve, 500));
+            }
+
             // 动态导入polyfill
             const crypto = await import('isomorphic-webcrypto');
             
             // 获取polyfill实例
             const polyfillCrypto = crypto.default || crypto;
             
-            // 安装到全局对象
-            if (!window.crypto) {
+            // Android设备使用更激进的polyfill策略
+            if (envInfo.isAndroid) {
+                // 完全替换crypto对象
                 // @ts-ignore
                 window.crypto = polyfillCrypto;
-                console.log('完整crypto对象polyfill安装成功');
-            } else if (!window.crypto.subtle) {
-                // @ts-ignore
-                window.crypto.subtle = polyfillCrypto.subtle;
-                console.log('SubtleCrypto polyfill安装成功');
+                console.log('Android设备：完整替换crypto对象');
+            } else {
+                // 其他设备使用渐进式安装
+                if (!window.crypto) {
+                    // @ts-ignore
+                    window.crypto = polyfillCrypto;
+                    console.log('完整crypto对象polyfill安装成功');
+                } else if (!window.crypto.subtle) {
+                    // @ts-ignore
+                    window.crypto.subtle = polyfillCrypto.subtle;
+                    console.log('SubtleCrypto polyfill安装成功');
+                }
             }
 
-            // 验证polyfill是否正常工作
-            if (window.crypto && window.crypto.subtle && typeof window.crypto.subtle.digest === 'function') {
+            // 多次验证polyfill是否正常工作（Android需要更多验证）
+            const maxRetries = envInfo.isAndroid ? 5 : 3;
+            let verified = false;
+            
+            for (let i = 0; i < maxRetries; i++) {
+                try {
+                    if (window.crypto && window.crypto.subtle && typeof window.crypto.subtle.digest === 'function') {
+                        // 进行实际的digest测试
+                        const testData = new TextEncoder().encode('test');
+                        await window.crypto.subtle.digest('SHA-256', testData);
+                        verified = true;
+                        break;
+                    }
+                } catch (testError) {
+                    console.warn(`Polyfill验证尝试 ${i + 1}/${maxRetries} 失败:`, testError);
+                    if (i < maxRetries - 1) {
+                        await new Promise(resolve => setTimeout(resolve, 200));
+                    }
+                }
+            }
+
+            if (verified) {
                 this._polyfillInstalled = true;
-                console.log('Crypto polyfill验证成功');
+                console.log(`Crypto polyfill验证成功 (${envInfo.isAndroid ? 'Android优化模式' : '标准模式'})`);
             } else {
-                throw new Error('Polyfill安装后验证失败');
+                throw new Error('Polyfill安装后多次验证都失败');
             }
         } catch (error) {
             console.error('安装crypto polyfill失败:', error);
             this._polyfillInstalled = false;
-            throw new Error(`无法安装加密库polyfill: ${error.message}`);
+            
+            // Android设备提供更详细的错误信息
+            if (envInfo.isAndroid) {
+                throw new Error(`Android设备加密库初始化失败: ${error.message}。请尝试重启Obsidian或检查网络连接。`);
+            } else {
+                throw new Error(`无法安装加密库polyfill: ${error.message}`);
+            }
         }
     }
 

@@ -72,6 +72,30 @@ export class MainSettingTab extends PluginSettingTab {
 
         containerEl.createEl('h3', { text: 'S3 对象存储设置' });
         
+        let regionSetting: Setting | null = null;
+        
+        new Setting(containerEl)
+            .setName('存储类型')
+            .setDesc('选择对象存储类型')
+            .addDropdown(dropdown => dropdown
+                .addOption('s3', 'AWS S3/其他S3兼容服务')
+                .addOption('aliyun', '阿里云 OSS')
+                .addOption('tencent', '腾讯云 COS')
+                .addOption('minio', 'MinIO')
+                .setValue(this.plugin.settings.storageType)
+                .onChange(async (value: string) => {
+                    this.plugin.settings.storageType = value as any;
+                    await this.plugin.saveSettings();
+                    // 根据选择显示/隐藏 region 输入框
+                    if (regionSetting) {
+                        if (value === 'minio') {
+                            regionSetting.settingEl.hide();
+                        } else {
+                            regionSetting.settingEl.show();
+                        }
+                    }
+                }));
+        
         new Setting(containerEl)
             .setName('S3 桶名称')
             .setDesc('存储文档的 S3 桶名称')
@@ -94,7 +118,7 @@ export class MainSettingTab extends PluginSettingTab {
                     await this.plugin.saveSettings();
                 }));
         
-        new Setting(containerEl)
+        regionSetting = new Setting(containerEl)
             .setName('区域')
             .setDesc('S3 区域（如 us-east-1）')
             .addText(text => text
@@ -104,6 +128,11 @@ export class MainSettingTab extends PluginSettingTab {
                     this.plugin.settings.s3Region = value;
                     await this.plugin.saveSettings();
                 }));
+        
+        // 根据存储类型初始显示状态
+        if (this.plugin.settings.storageType === 'minio') {
+            regionSetting.settingEl.hide();
+        }
             
         new Setting(containerEl)
             .setName('访问密钥 ID')
@@ -359,7 +388,20 @@ export class MainSettingTab extends PluginSettingTab {
                         if (!currentSettings[typedKey] || currentSettings[typedKey] === 0) {
                             (currentSettings as any)[typedKey] = importedSettings[typedKey];
                         }
-                    } else if (typedKey in currentSettings) {
+                    } 
+                    // 特殊处理 storageType，如果导入的配置中有则使用，否则根据 endpoint 判断
+                    else if (typedKey === 'storageType') {
+                        (currentSettings as any)[typedKey] = importedSettings[typedKey];
+                    }
+                    // 兼容旧版本配置，如果没有 storageType 字段，则根据 endpoint 判断是否为 minio
+                    else if (typedKey === 's3Endpoint' && !('storageType' in importedSettings)) {
+                        (currentSettings as any)[typedKey] = importedSettings[typedKey];
+                        // 如果 endpoint 包含 minio 关键词，则设置为 minio 类型
+                        if (importedSettings[typedKey] && importedSettings[typedKey].toLowerCase().includes('minio')) {
+                            currentSettings.storageType = 'minio';
+                        }
+                    }
+                    else if (typedKey in currentSettings) {
                         (currentSettings as any)[typedKey] = importedSettings[typedKey];
                     }
                 }
