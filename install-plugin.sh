@@ -2,7 +2,7 @@
 
 # 设置变量
 PLUGIN_ID="mpclipper-sync"
-VAULT_PATH="$HOME/Documents/Obsidian/YourVaultName"  # 替换为您的保险库路径
+VAULT_PATH="${OBSIDIAN_VAULT_PATH:-$HOME/Documents/Obsidian/YourVaultName}"  # 设置环境变量 OBSIDIAN_VAULT_PATH 或修改此路径
 
 # 创建插件目录
 PLUGIN_DIR="$VAULT_PATH/.obsidian/plugins/$PLUGIN_ID"
