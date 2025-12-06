@@ -1,12 +1,15 @@
 /**
  * 快照管理器
  * 负责同步快照的加载、保存和构建
+ * 
+ * 注意：使用 Vault Adapter API 直接操作文件系统，
+ * 因为 Vault API 无法访问 .obsidian 目录
  */
 
-import { Vault, TFile, TFolder } from 'obsidian';
+import { Vault } from 'obsidian';
 import { Entity, SyncSnapshot, SNAPSHOT_VERSION } from './types';
 
-/** 快照文件路径 */
+/** 快照文件路径（相对于 vault 根目录） */
 const SNAPSHOT_PATH = '.obsidian/plugins/mpclipper-sync/snapshot.json';
 
 export class SnapshotManager {
@@ -22,13 +25,14 @@ export class SnapshotManager {
      */
     async loadPrevSnapshot(): Promise<SyncSnapshot | null> {
         try {
-            const file = this.vault.getAbstractFileByPath(SNAPSHOT_PATH);
-            if (!(file instanceof TFile)) {
+            // 使用 adapter API 直接读取文件
+            const exists = await this.vault.adapter.exists(SNAPSHOT_PATH);
+            if (!exists) {
                 console.log('[SnapshotManager] 快照文件不存在，将进行全量同步');
                 return null;
             }
 
-            const content = await this.vault.read(file);
+            const content = await this.vault.adapter.read(SNAPSHOT_PATH);
             const snapshot = JSON.parse(content) as SyncSnapshot;
 
             // 验证快照版本
@@ -55,13 +59,9 @@ export class SnapshotManager {
             await this.ensureSnapshotFolder();
 
             const content = JSON.stringify(snapshot, null, 2);
-            const file = this.vault.getAbstractFileByPath(SNAPSHOT_PATH);
-
-            if (file instanceof TFile) {
-                await this.vault.modify(file, content);
-            } else {
-                await this.vault.create(SNAPSHOT_PATH, content);
-            }
+            
+            // 使用 adapter API 直接写入文件
+            await this.vault.adapter.write(SNAPSHOT_PATH, content);
 
             console.log(`[SnapshotManager] 快照已保存，包含 ${Object.keys(snapshot.entities).length} 个实体`);
         } catch (error) {
@@ -95,9 +95,9 @@ export class SnapshotManager {
      */
     async clearSnapshot(): Promise<void> {
         try {
-            const file = this.vault.getAbstractFileByPath(SNAPSHOT_PATH);
-            if (file instanceof TFile) {
-                await this.vault.delete(file);
+            const exists = await this.vault.adapter.exists(SNAPSHOT_PATH);
+            if (exists) {
+                await this.vault.adapter.remove(SNAPSHOT_PATH);
                 console.log('[SnapshotManager] 快照已清除');
             }
         } catch (error) {
@@ -126,15 +126,15 @@ export class SnapshotManager {
      */
     private async ensureSnapshotFolder(): Promise<void> {
         const folderPath = SNAPSHOT_PATH.substring(0, SNAPSHOT_PATH.lastIndexOf('/'));
-        const folder = this.vault.getAbstractFileByPath(folderPath);
+        const exists = await this.vault.adapter.exists(folderPath);
 
-        if (!(folder instanceof TFolder)) {
+        if (!exists) {
             try {
-                await this.vault.createFolder(folderPath);
+                await this.vault.adapter.mkdir(folderPath);
             } catch (error) {
                 // 如果目录已存在，忽略错误
                 const errorMessage = (error as Error).message?.toLowerCase() || '';
-                if (!errorMessage.includes('already exists') && !errorMessage.includes('folder exists')) {
+                if (!errorMessage.includes('already exists') && !errorMessage.includes('folder exists') && !errorMessage.includes('eexist')) {
                     throw error;
                 }
             }

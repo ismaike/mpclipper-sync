@@ -168,33 +168,42 @@ export class SyncPlanExecutor {
         // 2. 并发下载文件
         console.log(`[SyncPlanExecutor] 开始下载 ${downloadTasks.length} 个文件，并发数: ${this.options.concurrency}`);
         const semaphore = new Semaphore(this.options.concurrency);
-        let completed = 0;
-        let failed = 0;
+        let downloadedCount = 0;
+        let skippedCount = 0;
+        let failedCount = 0;
 
         const downloadPromises = downloadTasks.map(async (task) => {
             await semaphore.acquire();
             try {
-                const success = await this.downloadFileWithRetry(task);
-                if (success) {
-                    result.success.push(task.key);
-                    completed++;
-                } else {
-                    result.failed.push({ key: task.key, error: '下载失败' });
-                    failed++;
+                const downloadResult = await this.downloadFileWithRetry(task);
+                
+                switch (downloadResult) {
+                    case 'success':
+                        result.success.push(task.key);
+                        downloadedCount++;
+                        break;
+                    case 'skipped':
+                        result.skipped.push(task.key);
+                        skippedCount++;
+                        break;
+                    case 'failed':
+                        result.failed.push({ key: task.key, error: '下载失败' });
+                        failedCount++;
+                        break;
                 }
 
                 // 报告进度
                 onProgress?.({
-                    completed,
-                    failed,
-                    skipped: result.skipped.length,
+                    completed: downloadedCount,
+                    failed: failedCount,
+                    skipped: skippedCount,
                     total: downloadTasks.length,
                     currentFile: task.key
                 });
             } catch (error) {
                 const errorMessage = error instanceof Error ? error.message : String(error);
                 result.failed.push({ key: task.key, error: errorMessage });
-                failed++;
+                failedCount++;
             } finally {
                 semaphore.release();
             }
@@ -202,7 +211,7 @@ export class SyncPlanExecutor {
 
         await Promise.all(downloadPromises);
 
-        console.log(`[SyncPlanExecutor] 执行完成: 成功 ${result.success.length}, 失败 ${result.failed.length}, 跳过 ${result.skipped.length}`);
+        console.log(`[SyncPlanExecutor] 执行完成: 新增 ${result.success.length}, 跳过 ${result.skipped.length}, 失败 ${result.failed.length}`);
         return result;
     }
 
@@ -233,14 +242,15 @@ export class SyncPlanExecutor {
 
     /**
      * 下载文件（带重试）
+     * @returns 'success' 新下载成功, 'skipped' 文件已存在被跳过, 'failed' 下载失败
      */
-    private async downloadFileWithRetry(task: SyncPlanItem): Promise<boolean> {
+    private async downloadFileWithRetry(task: SyncPlanItem): Promise<'success' | 'skipped' | 'failed'> {
         const maxRetries = this.options.maxRetries;
 
         for (let attempt = 1; attempt <= maxRetries; attempt++) {
             try {
-                await this.downloadFile(task);
-                return true;
+                const result = await this.downloadFile(task);
+                return result; // 'success' 或 'skipped'
             } catch (error) {
                 console.warn(`[SyncPlanExecutor] 下载失败 (${attempt}/${maxRetries}): ${task.key}`, error);
 
@@ -252,13 +262,24 @@ export class SyncPlanExecutor {
             }
         }
 
-        return false;
+        return 'failed';
     }
 
     /**
-     * 下载单个文件
+     * 下载结果类型
      */
-    private async downloadFile(task: SyncPlanItem): Promise<void> {
+    private static readonly DOWNLOAD_RESULT = {
+        /** 下载成功（新文件） */
+        SUCCESS: 'success',
+        /** 文件已存在，跳过 */
+        SKIPPED: 'skipped',
+    } as const;
+
+    /**
+     * 下载单个文件
+     * @returns 'success' 表示新下载成功，'skipped' 表示文件已存在被跳过
+     */
+    private async downloadFile(task: SyncPlanItem): Promise<'success' | 'skipped'> {
         const { entity } = task;
         const remoteKey = entity.remote?.keyRaw || entity.key;
         const fullPath = this.getFullPath(entity.key);
@@ -267,7 +288,7 @@ export class SyncPlanExecutor {
         const existing = this.vault.getAbstractFileByPath(fullPath);
         if (existing instanceof TFile) {
             console.log(`[SyncPlanExecutor] 文件已存在，跳过: ${fullPath}`);
-            return;
+            return 'skipped';
         }
 
         // 确保父目录存在
@@ -283,8 +304,20 @@ export class SyncPlanExecutor {
         }
 
         // 创建文件
-        await this.vault.create(fullPath, content);
-        console.log(`[SyncPlanExecutor] 下载完成: ${fullPath}`);
+        try {
+            await this.vault.create(fullPath, content);
+            console.log(`[SyncPlanExecutor] 下载完成: ${fullPath}`);
+            return 'success';
+        } catch (error) {
+            const errorMessage = (error as Error).message?.toLowerCase() || '';
+            // 如果文件已存在，跳过而不是报错
+            // 这可能发生在并发下载时，或者本地扫描和实际文件系统状态不一致时
+            if (errorMessage.includes('already exists') || errorMessage.includes('file exists')) {
+                console.log(`[SyncPlanExecutor] 文件已存在（并发冲突），跳过: ${fullPath}`);
+                return 'skipped';
+            }
+            throw error;
+        }
     }
 
     /**

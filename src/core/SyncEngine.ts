@@ -225,9 +225,10 @@ export class SyncEngine {
 
     /**
      * 将 S3Object 转换为 Entity
+     * 注意：当 groupByDate 为 false 时，会去重同名文件（保留最新的）
      */
     private convertS3ObjectsToEntities(s3Objects: S3Object[]): Entity[] {
-        const entities: Entity[] = [];
+        const entityMap = new Map<string, Entity>();
 
         for (const obj of s3Objects) {
             // 计算相对路径
@@ -247,17 +248,30 @@ export class SyncEngine {
 
             if (!relativePath) continue;
 
-            entities.push({
+            const entity: Entity = {
                 key: relativePath,
                 keyRaw: obj.key,
                 mtime: Math.floor(obj.lastModified.getTime() / 1000),
                 size: obj.size,
                 etag: obj.eTag,
                 isFolder: false
-            });
+            };
+
+            // 处理重复文件名：保留最新的版本
+            const existing = entityMap.get(relativePath);
+            if (existing) {
+                if (entity.mtime > existing.mtime) {
+                    console.log(`[SyncEngine] 发现重复文件名 "${relativePath}"，保留较新版本 (${obj.key})`);
+                    entityMap.set(relativePath, entity);
+                } else {
+                    console.log(`[SyncEngine] 发现重复文件名 "${relativePath}"，跳过较旧版本 (${obj.key})`);
+                }
+            } else {
+                entityMap.set(relativePath, entity);
+            }
         }
 
-        return entities;
+        return Array.from(entityMap.values());
     }
 
     /**
@@ -326,22 +340,29 @@ export class SyncEngine {
     private showResultNotice(result: SyncResult): void {
         if (!result.stats) return;
 
-        const { downloaded, skipped, failed } = result.stats;
+        const { downloaded, skipped, failed, total } = result.stats;
         const duration = result.duration;
         const durationText = duration > 60000 
             ? `${Math.round(duration / 60000)} 分钟` 
             : `${Math.round(duration / 1000)} 秒`;
 
-        let message = `✅ 同步完成 (耗时 ${durationText})：`;
+        let message: string;
         
-        if (downloaded > 0) {
-            message += `\n• 新增文档：${downloaded} 个`;
-        }
-        if (skipped > 0) {
-            message += `\n• 跳过文档：${skipped} 个`;
-        }
-        if (failed > 0) {
-            message += `\n• 失败文档：${failed} 个`;
+        if (downloaded === 0 && failed === 0) {
+            // 没有新增也没有失败，说明所有文档都是跳过的
+            message = `✅ 同步完成 (耗时 ${durationText})\n无新增文档，共 ${total} 个文档已是最新`;
+        } else {
+            message = `✅ 同步完成 (耗时 ${durationText})：`;
+            
+            if (downloaded > 0) {
+                message += `\n• 新增文档：${downloaded} 个`;
+            }
+            if (skipped > 0) {
+                message += `\n• 跳过文档：${skipped} 个`;
+            }
+            if (failed > 0) {
+                message += `\n• 失败文档：${failed} 个`;
+            }
         }
 
         new Notice(message);
