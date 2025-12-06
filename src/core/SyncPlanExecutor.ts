@@ -154,7 +154,6 @@ export class SyncPlanExecutor {
         const downloadTasks = plan.filter(p => p.action === 'download');
 
         // 1. 先创建所有目录（顺序执行）
-        console.log(`[SyncPlanExecutor] 开始创建 ${folderTasks.length} 个目录...`);
         for (const task of folderTasks) {
             try {
                 await this.createFolder(task.key);
@@ -166,7 +165,6 @@ export class SyncPlanExecutor {
         }
 
         // 2. 并发下载文件
-        console.log(`[SyncPlanExecutor] 开始下载 ${downloadTasks.length} 个文件，并发数: ${this.options.concurrency}`);
         const semaphore = new Semaphore(this.options.concurrency);
         let downloadedCount = 0;
         let skippedCount = 0;
@@ -229,7 +227,6 @@ export class SyncPlanExecutor {
 
         try {
             await this.vault.createFolder(fullPath);
-            console.log(`[SyncPlanExecutor] 创建目录: ${fullPath}`);
         } catch (error) {
             const errorMessage = (error as Error).message?.toLowerCase() || '';
             // 如果是"已存在"错误，忽略
@@ -287,7 +284,6 @@ export class SyncPlanExecutor {
         // 再次检查本地是否已存在（双重保险）
         const existing = this.vault.getAbstractFileByPath(fullPath);
         if (existing instanceof TFile) {
-            console.log(`[SyncPlanExecutor] 文件已存在，跳过: ${fullPath}`);
             return 'skipped';
         }
 
@@ -306,14 +302,12 @@ export class SyncPlanExecutor {
         // 创建文件
         try {
             await this.vault.create(fullPath, content);
-            console.log(`[SyncPlanExecutor] 下载完成: ${fullPath}`);
             return 'success';
         } catch (error) {
             const errorMessage = (error as Error).message?.toLowerCase() || '';
             // 如果文件已存在，跳过而不是报错
             // 这可能发生在并发下载时，或者本地扫描和实际文件系统状态不一致时
             if (errorMessage.includes('already exists') || errorMessage.includes('file exists')) {
-                console.log(`[SyncPlanExecutor] 文件已存在（并发冲突），跳过: ${fullPath}`);
                 return 'skipped';
             }
             throw error;

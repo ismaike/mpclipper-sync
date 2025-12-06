@@ -14,12 +14,13 @@ import {
 
 /**
  * 决策分支编号说明：
- * - 3: 远端新建，本地无
- * - 3.1: 远端新建，但本地已有同名文件（跳过）
- * - 9: 远端修改，本地未变（拉取覆盖）
- * - 15: 本地修改，远端未变（跳过）
- * - 24: 双方都修改（冲突）
- * - 33: 远端删除（跳过，不删本地）
+ * - 3: 远端新建，本地无，历史无 -> 下载
+ * - 3.1: 远端新建，但本地已有同名文件 -> 跳过
+ * - 9: 远端修改，本地未变 -> 跳过（本地已有不覆盖）
+ * - 15: 本地修改，远端未变 -> 跳过
+ * - 24: 双方都修改（冲突）-> 根据冲突策略处理
+ * - 33: 远端删除（历史有，现在没有）-> 跳过，不删本地
+ * - 36: 本地已移除（远端有，历史有，本地无）-> 跳过，尊重用户操作
  * - 0: 无变化或受保护路径
  */
 
@@ -102,11 +103,63 @@ export class DiffCalculator {
             this.calculateSingleDecision(entity);
         }
 
-        // 输出决策统计
-        const stats = this.getDecisionStats(mixedEntities);
-        console.log(`[DiffCalculator] 决策统计: pull=${stats.pull}, skip=${stats.skip}, conflict=${stats.conflict}`);
+        // 输出决策统计（包含跳过原因分布）
+        this.logDecisionStats(mixedEntities);
 
         return mixedEntities;
+    }
+
+    /**
+     * 输出决策统计日志
+     */
+    private logDecisionStats(entities: MixedEntity[]): void {
+        // 按 change 类型分组统计
+        const changeStats = new Map<string, number>();
+        let pullCount = 0;
+        let skipCount = 0;
+        let conflictCount = 0;
+
+        for (const entity of entities) {
+            // 统计决策类型
+            if (entity.decision === 'pull') {
+                pullCount++;
+            } else if (entity.decision === 'skip') {
+                skipCount++;
+            } else if (entity.decision?.startsWith('conflict')) {
+                conflictCount++;
+            }
+
+            // 统计变更类型（用于解释跳过原因）
+            if (entity.change) {
+                changeStats.set(entity.change, (changeStats.get(entity.change) || 0) + 1);
+            }
+        }
+
+        // 输出总体统计
+        console.log(`[同步] 决策统计: 待下载 ${pullCount}, 跳过 ${skipCount}, 冲突 ${conflictCount}`);
+
+        // 如果有跳过的文件，输出跳过原因分布
+        if (skipCount > 0) {
+            const skipReasons: string[] = [];
+            
+            const localExists = changeStats.get('local_exists') || 0;
+            const localRemoved = changeStats.get('local_removed') || 0;
+            const unchanged = changeStats.get('unchanged') || 0;
+            const localModified = changeStats.get('local_modified') || 0;
+            const remoteDeleted = changeStats.get('remote_deleted') || 0;
+            const remoteModified = changeStats.get('remote_modified') || 0;
+
+            if (localExists > 0) skipReasons.push(`本地已有 ${localExists}`);
+            if (localRemoved > 0) skipReasons.push(`本地已移除 ${localRemoved}`);
+            if (unchanged > 0) skipReasons.push(`无变化 ${unchanged}`);
+            if (localModified > 0) skipReasons.push(`本地已修改 ${localModified}`);
+            if (remoteDeleted > 0) skipReasons.push(`远端已删除 ${remoteDeleted}`);
+            if (remoteModified > 0 && skipCount > 0) skipReasons.push(`远端已修改但本地存在 ${remoteModified}`);
+
+            if (skipReasons.length > 0) {
+                console.log(`[同步] 跳过原因: ${skipReasons.join(', ')}`);
+            }
+        }
     }
 
     /**
@@ -170,26 +223,17 @@ export class DiffCalculator {
         // 本地不存在的情况
         if (remote) {
             if (!prevSync) {
-                // Branch 3: 远端新建，本地无，历史无
+                // Branch 3: 远端新建，本地无，历史无 -> 下载新文件
                 entity.decision = 'pull';
                 entity.decisionBranch = 3;
                 entity.change = 'remote_created';
             } else {
-                // 远端有，历史有，本地无
-                const remoteChanged = !this.entityEquals(remote, prevSync);
-                if (remoteChanged) {
-                    // 远端修改了，本地没有（可能被删除了）
-                    // 按照"仅拉取"模式，重新下载
-                    entity.decision = 'pull';
-                    entity.decisionBranch = 9;
-                    entity.change = 'remote_modified';
-                } else {
-                    // 远端未变，本地没有（可能是本地删除了）
-                    // 重新下载
-                    entity.decision = 'pull';
-                    entity.decisionBranch = 3;
-                    entity.change = 'remote_created';
-                }
+                // Branch 36: 远端有，历史有，本地无
+                // 说明这个文件曾经同步过，但用户把它移走/删除了
+                // 尊重用户的操作，不再重复下载
+                entity.decision = 'skip';
+                entity.decisionBranch = 36;
+                entity.change = 'local_removed';
             }
             return;
         }

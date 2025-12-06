@@ -6,6 +6,14 @@
 import { Vault, TFile, TFolder } from 'obsidian';
 import { Entity } from './types';
 
+/**
+ * 本地扫描选项
+ */
+export interface LocalScanOptions {
+    /** 是否按日期分组（影响 key 的计算方式） */
+    groupByDate: boolean;
+}
+
 export class LocalScanner {
     private vault: Vault;
 
@@ -16,34 +24,42 @@ export class LocalScanner {
     /**
      * 扫描本地同步文件夹中的所有 Markdown 文件
      * @param syncFolder 同步文件夹路径
+     * @param options 扫描选项
      * @returns 本地实体列表
      */
-    async scanLocalFiles(syncFolder: string): Promise<Entity[]> {
-        const entities: Entity[] = [];
+    async scanLocalFiles(syncFolder: string, options?: LocalScanOptions): Promise<Entity[]> {
+        const groupByDate = options?.groupByDate ?? true;
 
-        if (!syncFolder) {
-            console.log('[LocalScanner] 未设置同步文件夹，跳过本地扫描');
-            return entities;
-        }
+        // 规范化路径（空字符串表示 vault 根目录）
+        const normalizedFolder = syncFolder ? syncFolder.replace(/\/$/, '') : '';
 
-        // 规范化路径
-        const normalizedFolder = syncFolder.replace(/\/$/, '');
-
-        // 检查文件夹是否存在
-        const folder = this.vault.getAbstractFileByPath(normalizedFolder);
-        if (!(folder instanceof TFolder)) {
-            console.log(`[LocalScanner] 同步文件夹不存在: ${normalizedFolder}`);
-            return entities;
+        // 如果指定了同步文件夹，检查是否存在
+        if (normalizedFolder) {
+            const folder = this.vault.getAbstractFileByPath(normalizedFolder);
+            if (!(folder instanceof TFolder)) {
+                console.log(`[LocalScanner] 同步文件夹不存在: ${normalizedFolder}`);
+                return [];
+            }
         }
 
         // 获取所有文件
         const allFiles = this.vault.getFiles();
         
-        // 筛选同步文件夹下的 Markdown 文件
+        // 用于去重同名文件（当 groupByDate=false 时）
+        const entityMap = new Map<string, Entity>();
+        
+        // 筛选 Markdown 文件
         for (const file of allFiles) {
-            // 检查是否在同步文件夹下
-            if (!file.path.startsWith(normalizedFolder + '/') && file.path !== normalizedFolder) {
-                continue;
+            // 如果指定了同步文件夹，检查文件是否在该文件夹下
+            if (normalizedFolder) {
+                if (!file.path.startsWith(normalizedFolder + '/')) {
+                    continue;
+                }
+            } else {
+                // 没有指定同步文件夹时，跳过 .obsidian 等隐藏目录
+                if (file.path.startsWith('.')) {
+                    continue;
+                }
             }
 
             // 只处理 Markdown 文件
@@ -60,44 +76,70 @@ export class LocalScanner {
 
                 // 计算相对路径（去除同步文件夹前缀）
                 let relativePath = file.path;
-                if (relativePath.startsWith(normalizedFolder + '/')) {
+                if (normalizedFolder && relativePath.startsWith(normalizedFolder + '/')) {
                     relativePath = relativePath.substring(normalizedFolder.length + 1);
                 }
 
-                entities.push({
-                    key: relativePath,
+                // 计算 key（用于匹配远端文件）
+                let key = relativePath;
+                if (!groupByDate) {
+                    // 如果不按日期分组，key 只保留文件名
+                    const pathSegments = relativePath.split('/');
+                    key = pathSegments.pop() || '';
+                }
+
+                if (!key) continue;
+
+                const entity: Entity = {
+                    key: key,
                     keyRaw: file.path,
                     mtime: Math.floor(stat.mtime / 1000), // 转换为秒级时间戳
                     size: stat.size,
                     isFolder: false
-                });
+                };
+
+                // 处理重复文件名（当 groupByDate=false 时可能出现）
+                const existing = entityMap.get(key);
+                if (existing) {
+                    // 保留修改时间最新的版本
+                    if (entity.mtime > existing.mtime) {
+                        entityMap.set(key, entity);
+                    }
+                } else {
+                    entityMap.set(key, entity);
+                }
             } catch (error) {
                 console.warn(`[LocalScanner] 获取文件元数据失败: ${file.path}`, error);
             }
         }
 
-        // 扫描目录（用于确保目录结构）
-        const scannedFolders = new Set<string>();
-        for (const entity of entities) {
-            const parts = entity.key.split('/');
-            let currentPath = '';
-            for (let i = 0; i < parts.length - 1; i++) {
-                currentPath = currentPath ? `${currentPath}/${parts[i]}` : parts[i];
-                if (!scannedFolders.has(currentPath)) {
-                    scannedFolders.add(currentPath);
-                    entities.push({
-                        key: currentPath,
-                        keyRaw: `${normalizedFolder}/${currentPath}`,
-                        mtime: 0, // 目录的 mtime 不重要
-                        size: 0,
-                        isFolder: true
-                    });
+        // 转换为数组
+        const fileEntities = Array.from(entityMap.values());
+
+        // 扫描目录（仅当 groupByDate=true 时才需要）
+        if (groupByDate) {
+            const scannedFolders = new Set<string>();
+            for (const entity of fileEntities) {
+                const parts = entity.key.split('/');
+                let currentPath = '';
+                for (let i = 0; i < parts.length - 1; i++) {
+                    currentPath = currentPath ? `${currentPath}/${parts[i]}` : parts[i];
+                    if (!scannedFolders.has(currentPath)) {
+                        scannedFolders.add(currentPath);
+                        fileEntities.push({
+                            key: currentPath,
+                            keyRaw: `${normalizedFolder}/${currentPath}`,
+                            mtime: 0, // 目录的 mtime 不重要
+                            size: 0,
+                            isFolder: true
+                        });
+                    }
                 }
             }
         }
+        // 扫描完成，不打印详细日志
 
-        console.log(`[LocalScanner] 扫描完成，找到 ${entities.filter(e => !e.isFolder).length} 个文件，${scannedFolders.size} 个目录`);
-        return entities;
+        return fileEntities;
     }
 
     /**

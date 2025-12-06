@@ -70,6 +70,8 @@ export type ChangeType =
     | 'local_exists'
     /** 本地修改文件 */
     | 'local_modified'
+    /** 本地已移除（用户移走或删除了同步过的文件） */
+    | 'local_removed'
     /** 双方都有修改（冲突） */
     | 'both_modified'
     /** 无变化 */
@@ -165,6 +167,8 @@ export interface SyncResult {
         failed: number;
         /** 总文件数 */
         total: number;
+        /** 本地已移除的文件数（用户移走/删除了同步过的文件） */
+        localRemoved?: number;
     };
 }
 

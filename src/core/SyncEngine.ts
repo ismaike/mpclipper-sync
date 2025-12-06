@@ -114,9 +114,12 @@ export class SyncEngine {
 
             console.log(`[SyncEngine] 远端文件数: ${remoteEntities.length}`);
 
-            // 2. 扫描本地文件
+            // 2. 扫描本地文件（使用与远端相同的 groupByDate 设置，确保 key 匹配）
             this.updateProgress({ status: 'scanning', message: '正在扫描本地文件...' });
-            const localEntities = await this.localScanner.scanLocalFiles(this.settings.syncFolder);
+            const localEntities = await this.localScanner.scanLocalFiles(
+                this.settings.syncFolder,
+                { groupByDate: this.settings.groupByDate }
+            );
             if (this.isAborted) return this.abortedResult(startTime);
 
             console.log(`[SyncEngine] 本地文件数: ${localEntities.filter(e => !e.isFolder).length}`);
@@ -139,8 +142,8 @@ export class SyncEngine {
             const decisions = this.diffCalculator.calculateDecisions(mixedEntities);
             if (this.isAborted) return this.abortedResult(startTime);
 
-            // 输出决策报告（调试用）
-            console.log(this.diffCalculator.generateReport(decisions));
+            // 决策报告仅在调试时输出（可通过开发者工具查看）
+            // console.log(this.diffCalculator.generateReport(decisions));
 
             // 5. 生成执行计划
             const plan = this.planExecutor.generatePlan(decisions);
@@ -186,6 +189,9 @@ export class SyncEngine {
             // 8. 完成
             this.updateProgress({ status: 'completed', message: '同步完成' });
 
+            // 统计本地已移除的文件数
+            const localRemovedCount = decisions.filter(d => d.change === 'local_removed').length;
+
             const result: SyncResult = {
                 success: true,
                 duration: Date.now() - startTime,
@@ -193,7 +199,8 @@ export class SyncEngine {
                     downloaded: execResult.success.length,
                     skipped: execResult.skipped.length + decisions.filter(d => d.decision === 'skip').length,
                     failed: execResult.failed.length,
-                    total: decisions.length
+                    total: decisions.length,
+                    localRemoved: localRemovedCount
                 }
             };
 
@@ -261,11 +268,9 @@ export class SyncEngine {
             const existing = entityMap.get(relativePath);
             if (existing) {
                 if (entity.mtime > existing.mtime) {
-                    console.log(`[SyncEngine] 发现重复文件名 "${relativePath}"，保留较新版本 (${obj.key})`);
                     entityMap.set(relativePath, entity);
-                } else {
-                    console.log(`[SyncEngine] 发现重复文件名 "${relativePath}"，跳过较旧版本 (${obj.key})`);
                 }
+                // 跳过较旧版本，不打印日志
             } else {
                 entityMap.set(relativePath, entity);
             }
@@ -340,7 +345,7 @@ export class SyncEngine {
     private showResultNotice(result: SyncResult): void {
         if (!result.stats) return;
 
-        const { downloaded, skipped, failed, total } = result.stats;
+        const { downloaded, skipped, failed, total, localRemoved } = result.stats;
         const duration = result.duration;
         const durationText = duration > 60000 
             ? `${Math.round(duration / 60000)} 分钟` 
@@ -365,10 +370,19 @@ export class SyncEngine {
             }
         }
 
+        // 如果有本地已移除的文件，额外提示
+        if (localRemoved && localRemoved > 0) {
+            message += `\n\n💡 ${localRemoved} 个文档因本地已移除而跳过`;
+        }
+
         new Notice(message);
 
         if (failed > 0) {
             console.warn(`[SyncEngine] 有 ${failed} 个文件同步失败，建议重新同步`);
+        }
+        
+        if (localRemoved && localRemoved > 0) {
+            console.log(`[SyncEngine] ${localRemoved} 个文件因本地已移除而跳过（如需重新同步，请使用"重置同步状态"功能）`);
         }
     }
 

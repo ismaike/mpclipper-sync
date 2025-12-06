@@ -41,7 +41,7 @@ export class SnapshotManager {
                 return null;
             }
 
-            console.log(`[SnapshotManager] 成功加载快照，包含 ${Object.keys(snapshot.entities).length} 个实体，时间: ${new Date(snapshot.timestamp).toLocaleString()}`);
+            // 快照加载成功，不打印详细日志
             return snapshot;
         } catch (error) {
             console.warn('[SnapshotManager] 加载快照失败:', error);
@@ -63,7 +63,7 @@ export class SnapshotManager {
             // 使用 adapter API 直接写入文件
             await this.vault.adapter.write(SNAPSHOT_PATH, content);
 
-            console.log(`[SnapshotManager] 快照已保存，包含 ${Object.keys(snapshot.entities).length} 个实体`);
+            // 快照保存成功，不打印详细日志
         } catch (error) {
             console.error('[SnapshotManager] 保存快照失败:', error);
             throw error;
@@ -98,7 +98,7 @@ export class SnapshotManager {
             const exists = await this.vault.adapter.exists(SNAPSHOT_PATH);
             if (exists) {
                 await this.vault.adapter.remove(SNAPSHOT_PATH);
-                console.log('[SnapshotManager] 快照已清除');
+                // 快照清除成功
             }
         } catch (error) {
             console.warn('[SnapshotManager] 清除快照失败:', error);
