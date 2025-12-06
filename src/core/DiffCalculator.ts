@@ -14,13 +14,14 @@ import {
 
 /**
  * 决策分支编号说明：
- * - 3: 远端新建，本地无，历史无 -> 下载
+ * - 3: 远端新建（上次同步后创建），本地无 -> 下载
  * - 3.1: 远端新建，但本地已有同名文件 -> 跳过
  * - 9: 远端修改，本地未变 -> 跳过（本地已有不覆盖）
  * - 15: 本地修改，远端未变 -> 跳过
  * - 24: 双方都修改（冲突）-> 根据冲突策略处理
  * - 33: 远端删除（历史有，现在没有）-> 跳过，不删本地
  * - 36: 本地已移除（远端有，历史有，本地无）-> 跳过，尊重用户操作
+ * - 37: 旧文件未同步（远端有，历史无，本地无，但文件早于上次同步）-> 跳过
  * - 0: 无变化或受保护路径
  */
 
@@ -34,10 +35,21 @@ export interface DiffCalculatorOptions {
 export class DiffCalculator {
     private conflictAction: ConflictAction;
     private protectedPaths: string[];
+    /** 上次同步时间戳（秒级），用于判断文件是否在上次同步之后创建 */
+    private lastSyncTimestamp: number = 0;
 
     constructor(options: DiffCalculatorOptions) {
         this.conflictAction = options.conflictAction;
         this.protectedPaths = options.protectedPaths || ['.obsidian/', 'bookmarks.json'];
+    }
+
+    /**
+     * 设置上次同步时间戳（从快照中获取）
+     * @param timestamp 毫秒级时间戳
+     */
+    setLastSyncTimestamp(timestamp: number): void {
+        // 转换为秒级时间戳（与 entity.mtime 一致）
+        this.lastSyncTimestamp = Math.floor(timestamp / 1000);
     }
 
     /**
@@ -223,10 +235,21 @@ export class DiffCalculator {
         // 本地不存在的情况
         if (remote) {
             if (!prevSync) {
-                // Branch 3: 远端新建，本地无，历史无 -> 下载新文件
-                entity.decision = 'pull';
-                entity.decisionBranch = 3;
-                entity.change = 'remote_created';
+                // 远端有，历史无，本地无
+                // 检查文件是否在上次同步之前就存在（通过 mtime 判断）
+                if (this.lastSyncTimestamp > 0 && remote.mtime < this.lastSyncTimestamp) {
+                    // Branch 37: 文件在上次同步之前就存在，但本地没有
+                    // 说明用户之前就没有同步这个文件，或者已经删除了
+                    // 跳过，不下载
+                    entity.decision = 'skip';
+                    entity.decisionBranch = 37;
+                    entity.change = 'local_removed';
+                } else {
+                    // Branch 3: 远端新建（在上次同步之后创建的新文件）-> 下载
+                    entity.decision = 'pull';
+                    entity.decisionBranch = 3;
+                    entity.change = 'remote_created';
+                }
             } else {
                 // Branch 36: 远端有，历史有，本地无
                 // 说明这个文件曾经同步过，但用户把它移走/删除了

@@ -133,6 +133,11 @@ export class SyncEngine {
                 console.log('[SyncEngine] 首次同步，将下载所有远端文件');
             }
 
+            // 设置上次同步时间戳（用于判断文件是否在上次同步之后创建）
+            if (prevSnapshot) {
+                this.diffCalculator.setLastSyncTimestamp(prevSnapshot.timestamp);
+            }
+
             // 4. 构建混合态并计算决策
             const mixedEntities = this.diffCalculator.buildMixedEntities(
                 localEntities,
