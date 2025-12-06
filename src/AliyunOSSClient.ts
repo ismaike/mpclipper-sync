@@ -83,18 +83,17 @@ export class AliyunOSSClient implements ICloudStorageClient {
                 return [];
             }
             
-            // 优化配置：减少单次请求大小，限制最大页数
+            // 移除分页限制，实现真正的全量同步
             const PAGE_SIZE = 100; // OSS 支持更大的页面大小
-            const MAX_PAGES = 20;
             
             const s3Objects: S3Object[] = [];
             let marker: string | undefined = undefined;
             let pageCount = 0;
             
-            console.log(`开始获取所有文件列表`);
+            console.log(`开始获取所有文件列表（无分页限制）`);
             
-            // 处理分页结果
-            while (pageCount < MAX_PAGES) {
+            // 处理所有分页结果，直到获取完所有文件
+            do {
                 const listParams: any = {
                     prefix: this.settings.s3FilePath,
                     'max-keys': PAGE_SIZE
@@ -109,7 +108,8 @@ export class AliyunOSSClient implements ICloudStorageClient {
                 
                 // 处理当前页的对象
                 for (const obj of objects) {
-                    if (obj.name && obj.lastModified && obj.size) {
+                    // 修复：允许 size 为 0 的文件，使用更精确的条件检查
+                    if (obj.name && obj.lastModified && obj.size !== undefined && obj.size !== null) {
                         // 只处理 Markdown 文件
                         if (!obj.name.endsWith('.md')) {
                             continue;
@@ -122,36 +122,39 @@ export class AliyunOSSClient implements ICloudStorageClient {
                             key: obj.name,
                             lastModified: lastModified,
                             size: obj.size,
-                            // 添加ETag字段
-                            eTag: obj.etag
+                            // 修复：统一 ETag 格式，去掉引号
+                            eTag: obj.etag ? String(obj.etag).replace(/"/g, '') : undefined
                         });
                     }
                 }
                 
-                console.log(`页面 ${pageCount + 1}: 处理 ${objects.length} 个对象`);
+                pageCount++;
+                console.log(`页面 ${pageCount}: 处理 ${objects.length} 个对象，累计找到 ${s3Objects.length} 个Markdown文件`);
                 
                 // 检查是否有更多页
                 const isTruncated = result.isTruncated || false;
                 if (!isTruncated) {
-                    console.log('已到达最后一页');
+                    console.log('已到达最后一页，文件列表获取完成');
                     break;
                 }
                 
                 if (result.nextMarker) {
                     marker = result.nextMarker;
+                } else if (objects.length > 0) {
+                    // 如果没有 nextMarker，使用最后一个对象的 name 作为 marker
+                    marker = objects[objects.length - 1].name;
                 }
-                pageCount++;
-            }
-            
-            if (pageCount >= MAX_PAGES) {
-                console.warn(`达到最大页数限制 (${MAX_PAGES})，可能还有更多文件未同步`);
-                new Notice(`已同步前 ${MAX_PAGES} 页文件，如需同步更多文件，请再次执行同步`);
-            }
+                
+                // 添加轻微延迟避免请求过快
+                if (pageCount % 10 === 0) {
+                    await new Promise(resolve => setTimeout(resolve, 100));
+                }
+            } while (marker);
             
             // 按时间戳排序
             s3Objects.sort((a, b) => a.lastModified.getTime() - b.lastModified.getTime());
             
-            console.log(`获取文件列表完成，共找到 ${s3Objects.length} 个文件`);
+            console.log(`获取文件列表完成，共处理 ${pageCount} 页，找到 ${s3Objects.length} 个Markdown文件`);
             return s3Objects;
         } catch (error) {
             console.error('获取阿里云 OSS 文件列表失败:', error);

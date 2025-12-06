@@ -1,19 +1,18 @@
 import { Notice, Plugin } from 'obsidian';
 import { MainSettingTab } from './src/settings';
-import { DocumentSyncer } from './src/sync';
+import { SyncEngine } from './src/core/SyncEngine';
 import { DEFAULT_SETTINGS, DocumentSyncerSettings } from './src/types';
 
 export default class DocumentSyncerPlugin extends Plugin {
     settings: DocumentSyncerSettings;
-    private syncer: DocumentSyncer;
+    private syncEngine: SyncEngine | null = null;
     private autoSyncIntervalId: number | null = null;
     private isSyncing: boolean = false; // 同步状态标志
 
     async onload() {
         await this.loadSettings();
 
-        // 初始化同步器
-        this.syncer = new DocumentSyncer(this.settings, this.app.vault);
+        // 同步引擎将在需要时初始化（延迟初始化）
 
         // 添加设置选项卡
         this.addSettingTab(new MainSettingTab(this.app, this));
@@ -63,6 +62,11 @@ export default class DocumentSyncerPlugin extends Plugin {
             this.settings.concurrentDownloads = 3;
         }
         
+        // 向后兼容：确保冲突策略有默认值
+        if (!this.settings.conflictAction) {
+            this.settings.conflictAction = 'keep_newer';
+        }
+        
         if (!this.settings.syncStats) {
             this.settings.syncStats = {
                 totalSyncs: 0,
@@ -92,7 +96,7 @@ export default class DocumentSyncerPlugin extends Plugin {
 
     /**
      * 同步文档
-     * 从服务器或 S3 同步文档，并保存同步进度
+     * 使用新的同步引擎从云端同步文档
      */
     async syncDocuments(): Promise<boolean> {
         // 检查是否有同步任务正在运行
@@ -105,24 +109,38 @@ export default class DocumentSyncerPlugin extends Plugin {
             // 设置同步状态为正在同步
             this.isSyncing = true;
             
-            // 在同步前显示通知
-            new Notice('开始同步文档...');
-            
-            // 重新创建同步器以使用最新设置
-            this.syncer = new DocumentSyncer(this.settings, this.app.vault);
+            // 创建新的同步引擎实例（使用最新设置）
+            this.syncEngine = new SyncEngine(this.settings, this.app.vault);
             
             // 执行同步
-            const success = await this.syncer.syncDocuments();
+            const result = await this.syncEngine.sync();
             
-            // 如果同步成功，保存设置（包含更新的ETag映射表和统计信息）
-            if (success) {
+            // 更新同步统计信息
+            if (result.success && result.stats) {
+                this.settings.syncStats.totalSyncs++;
+                this.settings.syncStats.lastSyncDuration = result.duration;
+                this.settings.syncStats.totalFilesDownloaded += result.stats.downloaded;
+                
+                // 计算累积平均同步时间
+                const n = this.settings.syncStats.totalSyncs;
+                if (n === 1) {
+                    this.settings.syncStats.averageSyncDuration = result.duration;
+                } else {
+                    this.settings.syncStats.averageSyncDuration = 
+                        ((this.settings.syncStats.averageSyncDuration * (n - 1)) + result.duration) / n;
+                }
+                
+                // 更新时间戳
+                this.settings.lastSyncTime = new Date().toLocaleString();
+                this.settings.lastSyncTimestamp = Date.now();
+                
                 await this.saveSettings();
             }
             
-            return success;
+            return result.success;
         } catch (error) {
             console.error('同步文档失败:', error);
-            new Notice(`同步文档失败: ${error.message}`);
+            new Notice(`同步文档失败: ${(error as Error).message}`);
             return false;
         } finally {
             // 无论同步成功还是失败，都重置同步状态
@@ -134,16 +152,32 @@ export default class DocumentSyncerPlugin extends Plugin {
      * 获取当前同步进度
      */
     public getSyncProgress() {
-        return this.syncer?.getCurrentProgress() || null;
+        return this.syncEngine?.getCurrentProgress() || null;
     }
 
     /**
      * 中止同步
      */
     public abortSync(): void {
-        if (this.syncer && this.isSyncing) {
-            this.syncer.abortSync();
+        if (this.syncEngine && this.isSyncing) {
+            this.syncEngine.abort();
         }
+    }
+
+    /**
+     * 重置同步状态（清除快照）
+     */
+    public async resetSyncState(): Promise<void> {
+        const engine = new SyncEngine(this.settings, this.app.vault);
+        await engine.resetSyncState();
+    }
+
+    /**
+     * 获取快照信息
+     */
+    public async getSnapshotInfo(): Promise<{ timestamp: number; entityCount: number } | null> {
+        const engine = new SyncEngine(this.settings, this.app.vault);
+        return await engine.getSnapshotInfo();
     }
 
     /**

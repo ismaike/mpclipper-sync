@@ -118,19 +118,39 @@ export class DocumentSyncer {
         
         // 如果没有ETag映射表，说明是首次同步，需要同步所有文件
         const isFirstSync = !this.settings.fileETags || Object.keys(this.settings.fileETags).length === 0;
+        const localETagCount = this.settings.fileETags ? Object.keys(this.settings.fileETags).length : 0;
+        
+        console.log(`[同步诊断] 云端文件总数: ${allS3Objects.length}, 本地ETag记录数: ${localETagCount}, 是否首次同步: ${isFirstSync}`);
         
         if (isFirstSync) {
+            console.log(`[同步诊断] 首次同步，将同步所有 ${allS3Objects.length} 个文件`);
             return [...allS3Objects];
         }
         
         // 增量同步，只同步新增或修改的文件
+        let newFileCount = 0;
+        let modifiedFileCount = 0;
+        let unchangedFileCount = 0;
+        
         for (const s3Obj of allS3Objects) {
             const localETag = this.settings.fileETags[s3Obj.key];
             // 如果本地没有该文件的ETag记录，或者ETag不匹配，说明是新增或修改的文件
-            if (!localETag || localETag !== s3Obj.eTag) {
+            if (!localETag) {
+                // 新文件（本地没有ETag记录）
                 filesToSync.push(s3Obj);
+                newFileCount++;
+                console.log(`[同步诊断] 新文件: ${s3Obj.key} (云端ETag: ${s3Obj.eTag || 'undefined'})`);
+            } else if (localETag !== s3Obj.eTag) {
+                // 修改的文件（ETag不匹配）
+                filesToSync.push(s3Obj);
+                modifiedFileCount++;
+                console.log(`[同步诊断] 已修改: ${s3Obj.key} (本地ETag: ${localETag}, 云端ETag: ${s3Obj.eTag || 'undefined'})`);
+            } else {
+                unchangedFileCount++;
             }
         }
+        
+        console.log(`[同步诊断] 增量同步结果 - 新文件: ${newFileCount}, 已修改: ${modifiedFileCount}, 未变化: ${unchangedFileCount}, 总计需同步: ${filesToSync.length}`);
         
         return filesToSync;
     }

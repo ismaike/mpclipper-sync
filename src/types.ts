@@ -1,6 +1,15 @@
 // 存储类型
 export type StorageType = 's3' | 'minio' | 'aliyun' | 'tencent';
 
+// 冲突处理策略
+export type ConflictAction = 
+    /** 保留更新时间较新的版本 */
+    | 'keep_newer'
+    /** 始终保留远端版本 */
+    | 'keep_remote'
+    /** 跳过冲突文件 */
+    | 'skip';
+
 // 同步状态枚举
 export type SyncStatus = 'idle' | 'listing' | 'syncing' | 'paused' | 'completed' | 'failed';
 
@@ -56,6 +65,7 @@ export interface DocumentSyncerSettings {
     syncFolder: string;
     groupByDate: boolean;       // 新增配置项：按日期分组
     concurrentDownloads: number; // 并发下载数量
+    conflictAction: ConflictAction; // 冲突处理策略
 
     // 通用配置
     autoSync: boolean;
@@ -64,9 +74,11 @@ export interface DocumentSyncerSettings {
     lastSyncTimestamp: number;  // 上次同步时间戳（毫秒）
     
     // ETag映射表，用于增量同步
+    /** @deprecated 已废弃，使用快照管理器替代 */
     fileETags: Record<string, string>;  // key: 文件路径, value: ETag值
     
     // 断点续传状态
+    /** @deprecated 已废弃，使用快照管理器替代 */
     resumeState?: ResumeState;
     
     // 同步统计
@@ -98,6 +110,7 @@ export const DEFAULT_SETTINGS: DocumentSyncerSettings = {
     syncFolder: '',
     groupByDate: false,
     concurrentDownloads: 3, // 默认3个并发下载
+    conflictAction: 'keep_newer', // 默认保留较新版本
     
     // 通用配置
     autoSync: false,

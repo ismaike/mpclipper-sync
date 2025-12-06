@@ -194,6 +194,19 @@ export class MainSettingTab extends PluginSettingTab {
                 }));
 
         new Setting(containerEl)
+            .setName('冲突处理策略')
+            .setDesc('当本地和远端文件都有修改时的处理方式')
+            .addDropdown(dropdown => dropdown
+                .addOption('keep_newer', '保留较新版本')
+                .addOption('keep_remote', '始终保留远端版本')
+                .addOption('skip', '跳过冲突文件')
+                .setValue(this.plugin.settings.conflictAction || 'keep_newer')
+                .onChange(async (value: string) => {
+                    this.plugin.settings.conflictAction = value as any;
+                    await this.plugin.saveSettings();
+                }));
+
+        new Setting(containerEl)
             .setName('自动同步')
             .setDesc('启用自动同步')
             .addToggle(toggle => toggle
@@ -243,16 +256,17 @@ export class MainSettingTab extends PluginSettingTab {
                 }));
                 
         new Setting(containerEl)
-            .setName('重置ETag映射表')
-            .setDesc('清除本地ETag映射表，下次同步时将重新建立映射表（不会覆盖已存在的本地文件）')
+            .setName('重置同步快照')
+            .setDesc('清除同步快照，下次同步时将重新进行全量同步（不会覆盖已存在的本地文件）')
             .addButton(button => button
                 .setButtonText('重置')
                 .setWarning()
                 .onClick(async () => {
+                    await this.plugin.resetSyncState();
+                    // 同时清除旧版 ETag 映射表
                     this.plugin.settings.fileETags = {};
                     await this.plugin.saveSettings();
                     this.display(); // Refresh UI
-                    new Notice('ETag映射表已成功重置！');
                 }));
                 
         if (this.plugin.settings.lastSyncTimestamp > 0) {

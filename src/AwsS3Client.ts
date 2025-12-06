@@ -163,7 +163,8 @@ export class AwsS3Client implements ICloudStorageClient {
                 
                 // 处理当前页的对象
                 for (const obj of objects) {
-                    if (obj.Key && obj.LastModified && obj.Size) {
+                    // 修复：允许 size 为 0 的文件，使用更精确的条件检查
+                    if (obj.Key && obj.LastModified && obj.Size !== undefined && obj.Size !== null) {
                         // 只处理 Markdown 文件
                         if (!obj.Key.endsWith('.md')) {
                             continue;
