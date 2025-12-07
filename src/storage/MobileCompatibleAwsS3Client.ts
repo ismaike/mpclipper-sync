@@ -6,9 +6,9 @@ import {
     GetObjectCommandInput
 } from "@aws-sdk/client-s3";
 import { ICloudStorageClient } from './ICloudStorageClient';
-import { DocumentSyncerSettings, S3Object } from './types';
+import { DocumentSyncerSettings, S3Object } from '../types';
 import { Notice } from 'obsidian';
-import { CryptoUtils, PlatformDetector } from './CryptoUtils';
+import { CryptoUtils, PlatformDetector } from '../CryptoUtils';
 
 /**
  * 移动端兼容的AWS S3客户端实现

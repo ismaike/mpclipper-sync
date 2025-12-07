@@ -1,4 +1,4 @@
-import { S3Object } from './types';
+import { S3Object } from '../types';
 
 /**
  * 云存储客户端统一接口

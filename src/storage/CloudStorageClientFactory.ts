@@ -3,8 +3,8 @@ import { AwsS3Client } from './AwsS3Client';
 import { MobileCompatibleAwsS3Client } from './MobileCompatibleAwsS3Client';
 import { AliyunOSSClient } from './AliyunOSSClient';
 import { TencentCOSClient } from './TencentCOSClient';
-import { DocumentSyncerSettings } from './types';
-import { PlatformDetector } from './CryptoUtils';
+import { DocumentSyncerSettings } from '../types';
+import { PlatformDetector } from '../CryptoUtils';
 
 /** 
  * 云存储提供商类型

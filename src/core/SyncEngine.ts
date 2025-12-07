@@ -4,13 +4,12 @@
  */
 
 import { Vault, TFolder, Notice } from 'obsidian';
-import { S3ApiClient } from '../s3Client';
+import { S3ApiClient, ICloudStorageClient } from '../storage';
 import { DocumentSyncerSettings, S3Object } from '../types';
 import { SnapshotManager } from './SnapshotManager';
 import { LocalScanner } from './LocalScanner';
 import { DiffCalculator } from './DiffCalculator';
 import { SyncPlanExecutor } from './SyncPlanExecutor';
-import { ICloudStorageClient } from '../ICloudStorageClient';
 import { 
     Entity, 
     SyncResult, 

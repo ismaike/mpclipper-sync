@@ -4,7 +4,7 @@
  */
 
 import { Vault, TFile, TFolder } from 'obsidian';
-import { ICloudStorageClient } from '../ICloudStorageClient';
+import { ICloudStorageClient } from '../storage';
 import { 
     MixedEntity, 
     SyncPlanItem, 

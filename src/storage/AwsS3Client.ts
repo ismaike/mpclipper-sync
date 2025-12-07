@@ -6,7 +6,7 @@ import {
     GetObjectCommandInput
 } from "@aws-sdk/client-s3";
 import { ICloudStorageClient } from './ICloudStorageClient';
-import { DocumentSyncerSettings, S3Object } from './types';
+import { DocumentSyncerSettings, S3Object } from '../types';
 import { Notice } from 'obsidian';
 
 /**

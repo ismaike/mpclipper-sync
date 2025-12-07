@@ -1,5 +1,5 @@
 import { Notice, Plugin } from 'obsidian';
-import { MainSettingTab } from './src/settings';
+import { MainSettingTab } from './src/ui';
 import { SyncEngine } from './src/core/SyncEngine';
 import { DEFAULT_SETTINGS, DocumentSyncerSettings } from './src/types';
 

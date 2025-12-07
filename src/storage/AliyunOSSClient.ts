@@ -1,6 +1,6 @@
 import OSS from 'ali-oss';
 import { ICloudStorageClient } from './ICloudStorageClient';
-import { DocumentSyncerSettings, S3Object } from './types';
+import { DocumentSyncerSettings, S3Object } from '../types';
 import { Notice } from 'obsidian';
 
 /**

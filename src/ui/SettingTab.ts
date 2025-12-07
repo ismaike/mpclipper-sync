@@ -1,7 +1,14 @@
-import { App, Notice, PluginSettingTab, Setting, Modal } from 'obsidian';
-import DocumentSyncerPlugin from '../main';
-import { S3ApiClient } from './s3Client';
-import { DocumentSyncerSettings } from './types';
+/**
+ * 插件设置页面
+ * 提供插件配置界面
+ */
+
+import { App, Notice, PluginSettingTab, Setting } from 'obsidian';
+import DocumentSyncerPlugin from '../../main';
+import { S3ApiClient } from '../storage';
+import { DocumentSyncerSettings } from '../types';
+import { ImportConfigModal } from './ImportConfigModal';
+import { ResetSyncTimestampModal } from './ResetSyncTimestampModal';
 
 export class MainSettingTab extends PluginSettingTab {
     plugin: DocumentSyncerPlugin;
@@ -432,112 +439,3 @@ export class MainSettingTab extends PluginSettingTab {
     }
 }
 
-class ImportConfigModal extends Modal {
-    private onSave: (result: string) => void;
-    private jsonInput: string = '';
-
-    constructor(app: App, onSave: (result: string) => void) {
-        super(app);
-        this.onSave = onSave;
-    }
-
-    onOpen() {
-        const { contentEl } = this;
-        contentEl.empty();
-        contentEl.addClass('mpclipper-import-modal');
-
-        contentEl.createEl('h2', { text: '从剪贴板导入配置' });
-
-        const warningEl = contentEl.createDiv({ cls: 'mpclipper-warning' });
-        warningEl.createEl('strong', { text: '⚠️ 警告:' });
-        warningEl.createEl('p', { text: '此操作将覆盖您当前的配置（同步历史除外）。强烈建议您在继续之前先备份当前配置。' });
-
-        const textEl = contentEl.createEl('textarea', {
-            placeholder: '请在此处粘贴您的 JSON 配置...',
-        });
-        textEl.rows = 10;
-        textEl.style.width = '100%';
-        textEl.addEventListener('input', (e) => {
-            this.jsonInput = (e.target as HTMLTextAreaElement).value;
-        });
-
-        const buttonContainer = contentEl.createDiv({ cls: 'modal-button-container' });
-
-        new Setting(buttonContainer)
-            .addButton(button => button
-                .setButtonText('导入')
-                .setCta() // Call to action
-                .onClick(() => {
-                    if (!this.jsonInput.trim()) {
-                        new Notice('请输入 JSON 配置。');
-                        return;
-                    }
-                    this.onSave(this.jsonInput);
-                    this.close();
-                }))
-            .addButton(button => button
-                .setButtonText('取消')
-                .onClick(() => this.close()));
-    }
-
-    onClose() {
-        const { contentEl } = this;
-        contentEl.empty();
-    }
-}
-
-class ResetSyncTimestampModal extends Modal {
-    private onSave: (result: number) => void;
-    private selectedDate: string;
-    private selectedTime: string;
-
-    constructor(app: App, onSave: (result: number) => void) {
-        super(app);
-        this.onSave = onSave;
-        
-        // 初始化为当前日期和时间
-        const now = new Date();
-        this.selectedDate = now.toISOString().split('T')[0];
-        this.selectedTime = now.toTimeString().split(' ')[0].substring(0, 5);
-    }
-
-    onOpen() {
-        const { contentEl } = this;
-        contentEl.empty();
-        contentEl.createEl('h2', { text: '重置同步起始时间' });
-
-        new Setting(contentEl)
-            .setName('选择日期')
-            .addText(text => {
-                text.inputEl.type = 'date';
-                text.setValue(this.selectedDate)
-                    .onChange(value => this.selectedDate = value);
-            });
-            
-        new Setting(contentEl)
-            .setName('选择时间')
-            .addText(text => {
-                text.inputEl.type = 'time';
-                text.setValue(this.selectedTime)
-                    .onChange(value => this.selectedTime = value);
-            });
-
-        new Setting(contentEl)
-            .addButton(button => button
-                .setButtonText('保存')
-                .setCta()
-                .onClick(() => {
-                    const newTimestamp = new Date(`${this.selectedDate}T${this.selectedTime}`).getTime();
-                    this.onSave(newTimestamp);
-                    this.close();
-                }))
-            .addButton(button => button
-                .setButtonText('取消')
-                .onClick(() => this.close()));
-    }
-
-    onClose() {
-        const { contentEl } = this;
-        contentEl.empty();
-    }
-}

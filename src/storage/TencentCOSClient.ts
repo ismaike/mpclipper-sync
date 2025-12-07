@@ -1,7 +1,7 @@
 // @ts-ignore - cos-js-sdk-v5 没有类型定义
 import COS from 'cos-js-sdk-v5';
 import { ICloudStorageClient } from './ICloudStorageClient';
-import { DocumentSyncerSettings, S3Object } from './types';
+import { DocumentSyncerSettings, S3Object } from '../types';
 import { Notice } from 'obsidian';
 
 /**

@@ -1,6 +1,6 @@
 import { ICloudStorageClient } from './ICloudStorageClient';
 import { CloudStorageClientFactory } from './CloudStorageClientFactory';
-import { DocumentSyncerSettings, S3Object } from './types';
+import { DocumentSyncerSettings, S3Object } from '../types';
 
 /**
  * 云存储 API 客户端
