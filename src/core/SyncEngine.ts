@@ -96,6 +96,7 @@ export class SyncEngine {
             await this.ensureSyncFolderExists();
 
             // 1. 列举远端文件
+            const listingStartTime = Date.now();
             this.updateProgress({ status: 'listing', message: '正在获取远端文件列表...' });
             new Notice('📋 正在获取文件列表...');
             
@@ -152,7 +153,7 @@ export class SyncEngine {
             if (plan.length === 0) {
                 new Notice('没有新文档需要同步');
                 // 仍然保存快照（更新时间戳）
-                const newSnapshot = this.snapshotManager.buildSnapshotFromEntities(remoteEntities);
+                const newSnapshot = this.snapshotManager.buildSnapshotFromEntities(remoteEntities, listingStartTime);
                 await this.snapshotManager.saveSnapshot(newSnapshot);
                 
                 return {
@@ -184,7 +185,7 @@ export class SyncEngine {
             if (this.isAborted) return this.abortedResult(startTime);
 
             // 7. 保存新快照
-            const newSnapshot = this.snapshotManager.buildSnapshotFromEntities(remoteEntities);
+            const newSnapshot = this.snapshotManager.buildSnapshotFromEntities(remoteEntities, listingStartTime);
             await this.snapshotManager.saveSnapshot(newSnapshot);
 
             // 8. 完成
