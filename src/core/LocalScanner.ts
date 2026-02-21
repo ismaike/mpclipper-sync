@@ -3,7 +3,7 @@
  * 负责扫描本地同步文件夹中的文件，获取元数据
  */
 
-import { Vault, TFile, TFolder } from 'obsidian';
+import { Vault, TFolder } from 'obsidian';
 import { Entity } from './types';
 
 /**
@@ -119,6 +119,7 @@ export class LocalScanner {
         // 扫描目录（仅当 groupByDate=true 时才需要）
         if (groupByDate) {
             const scannedFolders = new Set<string>();
+            const folderEntities: Entity[] = [];
             for (const entity of fileEntities) {
                 const parts = entity.key.split('/');
                 let currentPath = '';
@@ -126,51 +127,21 @@ export class LocalScanner {
                     currentPath = currentPath ? `${currentPath}/${parts[i]}` : parts[i];
                     if (!scannedFolders.has(currentPath)) {
                         scannedFolders.add(currentPath);
-                        fileEntities.push({
+                        folderEntities.push({
                             key: currentPath,
                             keyRaw: `${normalizedFolder}/${currentPath}`,
-                            mtime: 0, // 目录的 mtime 不重要
+                            mtime: 0,
                             size: 0,
                             isFolder: true
                         });
                     }
                 }
             }
+            fileEntities.push(...folderEntities);
         }
         // 扫描完成，不打印详细日志
 
         return fileEntities;
-    }
-
-    /**
-     * 检查本地文件是否存在
-     * @param syncFolder 同步文件夹路径
-     * @param relativePath 相对路径
-     * @returns 是否存在
-     */
-    async fileExists(syncFolder: string, relativePath: string): Promise<boolean> {
-        const fullPath = syncFolder ? `${syncFolder}/${relativePath}` : relativePath;
-        const file = this.vault.getAbstractFileByPath(fullPath);
-        return file instanceof TFile;
-    }
-
-    /**
-     * 获取本地文件的修改时间
-     * @param syncFolder 同步文件夹路径
-     * @param relativePath 相对路径
-     * @returns 修改时间（秒级时间戳），如果文件不存在返回 null
-     */
-    async getFileMtime(syncFolder: string, relativePath: string): Promise<number | null> {
-        const fullPath = syncFolder ? `${syncFolder}/${relativePath}` : relativePath;
-        try {
-            const stat = await this.vault.adapter.stat(fullPath);
-            if (stat) {
-                return Math.floor(stat.mtime / 1000);
-            }
-        } catch {
-            // 文件不存在
-        }
-        return null;
     }
 }
 

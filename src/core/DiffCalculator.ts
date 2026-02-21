@@ -219,9 +219,9 @@ export class DiffCalculator {
                     entity.change = 'unchanged';
                 }
             } else if (remote && !prevSync) {
-                // Branch 3.1: 远端新建，但本地已有同名文件
+                // Branch 31: 远端新建，但本地已有同名文件
                 entity.decision = 'skip';
-                entity.decisionBranch = 3.1;
+                entity.decisionBranch = 31;
                 entity.change = 'local_exists';
             } else {
                 // 本地有，远端无（或其他情况）
@@ -324,32 +324,6 @@ export class DiffCalculator {
      */
     private isProtectedPath(key: string): boolean {
         return this.protectedPaths.some(p => key.startsWith(p) || key === p);
-    }
-
-    /**
-     * 获取决策统计
-     */
-    private getDecisionStats(entities: MixedEntity[]): { pull: number; skip: number; conflict: number } {
-        let pull = 0;
-        let skip = 0;
-        let conflict = 0;
-
-        for (const entity of entities) {
-            switch (entity.decision) {
-                case 'pull':
-                    pull++;
-                    break;
-                case 'skip':
-                    skip++;
-                    break;
-                case 'conflict_keep_remote':
-                case 'conflict_keep_local':
-                    conflict++;
-                    break;
-            }
-        }
-
-        return { pull, skip, conflict };
     }
 
     /**
