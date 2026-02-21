@@ -94,10 +94,6 @@ export default class DocumentSyncerPlugin extends Plugin {
         await this.saveData(this.settings);
     }
 
-    /**
-     * 同步文档
-     * 使用新的同步引擎从云端同步文档
-     */
     async syncDocuments(): Promise<boolean> {
         // 检查是否有同步任务正在运行
         if (this.isSyncing) {
@@ -120,6 +116,7 @@ export default class DocumentSyncerPlugin extends Plugin {
                 this.settings.syncStats.totalSyncs++;
                 this.settings.syncStats.lastSyncDuration = result.duration;
                 this.settings.syncStats.totalFilesDownloaded += result.stats.downloaded;
+                this.settings.syncStats.totalBytesDownloaded += result.stats.bytesDownloaded ?? 0;
                 
                 // 计算累积平均同步时间
                 const n = this.settings.syncStats.totalSyncs;
@@ -148,55 +145,43 @@ export default class DocumentSyncerPlugin extends Plugin {
         }
     }
 
-    /**
-     * 获取当前同步进度
-     */
     public getSyncProgress() {
         return this.syncEngine?.getCurrentProgress() || null;
     }
 
-    /**
-     * 中止同步
-     */
     public abortSync(): void {
         if (this.syncEngine && this.isSyncing) {
             this.syncEngine.abort();
         }
     }
 
-    /**
-     * 重置同步状态（清除快照）
-     */
     public async resetSyncState(): Promise<void> {
-        const engine = new SyncEngine(this.settings, this.app.vault);
+        const engine = this.syncEngine ?? new SyncEngine(this.settings, this.app.vault);
         await engine.resetSyncState();
     }
 
-    /**
-     * 获取快照信息
-     */
     public async getSnapshotInfo(): Promise<{ timestamp: number; entityCount: number } | null> {
-        const engine = new SyncEngine(this.settings, this.app.vault);
+        const engine = this.syncEngine ?? new SyncEngine(this.settings, this.app.vault);
         return await engine.getSnapshotInfo();
     }
 
-    /**
-     * 启动自动同步
-     */
     startAutoSync() {
         if (this.autoSyncIntervalId !== null) {
             this.stopAutoSync();
         }
 
-        const intervalMs = this.settings.autoSyncInterval * 60 * 1000;
+        const intervalMinutes = this.settings.autoSyncInterval;
+        if (!intervalMinutes || intervalMinutes <= 0) {
+            console.warn('[MpClipper] autoSyncInterval 无效，自动同步未启动');
+            return;
+        }
+
+        const intervalMs = intervalMinutes * 60 * 1000;
         this.autoSyncIntervalId = window.setInterval(() => {
             this.syncDocuments();
         }, intervalMs);
     }
 
-    /**
-     * 停止自动同步
-     */
     stopAutoSync() {
         if (this.autoSyncIntervalId !== null) {
             window.clearInterval(this.autoSyncIntervalId);
@@ -204,9 +189,6 @@ export default class DocumentSyncerPlugin extends Plugin {
         }
     }
 
-    /**
-     * 重启自动同步（用于更新间隔时间）
-     */
     restartAutoSync() {
         this.stopAutoSync();
         this.startAutoSync();
