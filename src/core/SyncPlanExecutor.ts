@@ -141,7 +141,8 @@ export class SyncPlanExecutor {
         const result: ExecutionResult = {
             success: [],
             failed: [],
-            skipped: []
+            skipped: [],
+            bytesDownloaded: 0
         };
 
         if (plan.length === 0) {
@@ -174,10 +175,11 @@ export class SyncPlanExecutor {
             await semaphore.acquire();
             try {
                 const downloadResult = await this.downloadFileWithRetry(task);
-                
-                switch (downloadResult) {
+
+                switch (downloadResult.status) {
                     case 'success':
                         result.success.push(task.key);
+                        result.bytesDownloaded += downloadResult.bytes;
                         downloadedCount++;
                         break;
                     case 'skipped':
@@ -190,7 +192,6 @@ export class SyncPlanExecutor {
                         break;
                 }
 
-                // 报告进度
                 onProgress?.({
                     completed: downloadedCount,
                     failed: failedCount,
@@ -237,78 +238,55 @@ export class SyncPlanExecutor {
         }
     }
 
-    /**
-     * 下载文件（带重试）
-     * @returns 'success' 新下载成功, 'skipped' 文件已存在被跳过, 'failed' 下载失败
-     */
-    private async downloadFileWithRetry(task: SyncPlanItem): Promise<'success' | 'skipped' | 'failed'> {
+    private async downloadFileWithRetry(task: SyncPlanItem): Promise<{ status: 'success' | 'skipped' | 'failed'; bytes: number }> {
         const maxRetries = this.options.maxRetries;
 
         for (let attempt = 1; attempt <= maxRetries; attempt++) {
             try {
                 const result = await this.downloadFile(task);
-                return result; // 'success' 或 'skipped'
+                return result;
             } catch (error) {
                 console.warn(`[SyncPlanExecutor] 下载失败 (${attempt}/${maxRetries}): ${task.key}`, error);
 
                 if (attempt < maxRetries) {
-                    // 指数退避 + 随机抖动
                     const delay = Math.pow(2, attempt) * 1000 + Math.random() * 500;
                     await this.sleep(delay);
                 }
             }
         }
 
-        return 'failed';
+        return { status: 'failed', bytes: 0 };
     }
 
-    /**
-     * 下载结果类型
-     */
-    private static readonly DOWNLOAD_RESULT = {
-        /** 下载成功（新文件） */
-        SUCCESS: 'success',
-        /** 文件已存在，跳过 */
-        SKIPPED: 'skipped',
-    } as const;
-
-    /**
-     * 下载单个文件
-     * @returns 'success' 表示新下载成功，'skipped' 表示文件已存在被跳过
-     */
-    private async downloadFile(task: SyncPlanItem): Promise<'success' | 'skipped'> {
+    private async downloadFile(task: SyncPlanItem): Promise<{ status: 'success' | 'skipped'; bytes: number }> {
         const { entity } = task;
         const remoteKey = entity.remote?.keyRaw || entity.key;
         const fullPath = this.getFullPath(entity.key);
 
-        // 再次检查本地是否已存在（双重保险）
         const existing = this.vault.getAbstractFileByPath(fullPath);
         if (existing instanceof TFile) {
-            return 'skipped';
+            return { status: 'skipped', bytes: 0 };
         }
 
-        // 确保父目录存在
         const parentPath = fullPath.substring(0, fullPath.lastIndexOf('/'));
         if (parentPath) {
             await this.ensureFolderExists(parentPath);
         }
 
-        // 下载文件内容
         const content = await this.s3Client.downloadFile(remoteKey);
         if (!content) {
             throw new Error('下载内容为空');
         }
 
-        // 创建文件
+        const bytes = new TextEncoder().encode(content).length;
+
         try {
             await this.vault.create(fullPath, content);
-            return 'success';
+            return { status: 'success', bytes };
         } catch (error) {
             const errorMessage = (error as Error).message?.toLowerCase() || '';
-            // 如果文件已存在，跳过而不是报错
-            // 这可能发生在并发下载时，或者本地扫描和实际文件系统状态不一致时
             if (errorMessage.includes('already exists') || errorMessage.includes('file exists')) {
-                return 'skipped';
+                return { status: 'skipped', bytes: 0 };
             }
             throw error;
         }

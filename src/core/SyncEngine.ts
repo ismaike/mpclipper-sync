@@ -4,7 +4,7 @@
  */
 
 import { Vault, TFolder, Notice } from 'obsidian';
-import { S3ApiClient, ICloudStorageClient } from '../storage';
+import { S3ApiClient } from '../storage';
 import { DocumentSyncerSettings, S3Object } from '../types';
 import { SnapshotManager } from './SnapshotManager';
 import { LocalScanner } from './LocalScanner';
@@ -74,7 +74,7 @@ export class SyncEngine {
         // 初始化执行器
         this.planExecutor = new SyncPlanExecutor(
             vault,
-            this.s3Client as unknown as ICloudStorageClient,
+            this.s3Client,
             {
                 concurrency: options?.concurrency || settings.concurrentDownloads || 3,
                 maxRetries: options?.maxRetries || 3,
@@ -146,9 +146,6 @@ export class SyncEngine {
             const decisions = this.diffCalculator.calculateDecisions(mixedEntities);
             if (this.isAborted) return this.abortedResult(startTime);
 
-            // 决策报告仅在调试时输出（可通过开发者工具查看）
-            // console.log(this.diffCalculator.generateReport(decisions));
-
             // 5. 生成执行计划
             const plan = this.planExecutor.generatePlan(decisions);
             
@@ -204,7 +201,8 @@ export class SyncEngine {
                     skipped: execResult.skipped.length + decisions.filter(d => d.decision === 'skip').length,
                     failed: execResult.failed.length,
                     total: decisions.length,
-                    localRemoved: localRemovedCount
+                    localRemoved: localRemovedCount,
+                    bytesDownloaded: execResult.bytesDownloaded
                 }
             };
 
