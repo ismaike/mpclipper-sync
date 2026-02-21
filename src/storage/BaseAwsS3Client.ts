@@ -160,6 +160,10 @@ export abstract class BaseAwsS3Client {
                 }
 
                 continuationToken = response.NextContinuationToken;
+                // Guard against endpoints that return IsTruncated=true but omit NextContinuationToken
+                if (!continuationToken) {
+                    break;
+                }
                 await this.pageDelay(pageCount);
             }
 
