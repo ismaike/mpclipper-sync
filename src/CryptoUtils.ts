@@ -156,8 +156,8 @@ export class CryptoUtils {
             
             // Android设备使用更激进的polyfill策略
             if (envInfo.isAndroid) {
-                    // 完全替换crypto对象
-                    window.crypto = polyfillCrypto;
+                // 完全替换crypto对象
+                window.crypto = polyfillCrypto;
                 console.log('Android设备：完整替换crypto对象');
             } else {
                 // 其他设备使用渐进式安装
