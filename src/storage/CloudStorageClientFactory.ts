@@ -54,13 +54,8 @@ export class CloudStorageClientFactory {
                 }
             case 'aws':
             default:
-                // 根据环境选择合适的AWS S3客户端
-                // Android设备强制使用兼容客户端，即使SubtleCrypto可用
-                if (envInfo.isAndroid) {
-                    console.log('检测到Android设备，强制使用移动端兼容的AWS S3客户端');
-                    return new MobileCompatibleAwsS3Client(settings);
-                } else if (envInfo.isMobile || envInfo.isWebView || !envInfo.hasSubtleCrypto) {
-                    console.log('使用移动端兼容的AWS S3客户端');
+                if (envInfo.isAndroid || envInfo.isMobile || envInfo.isWebView || !envInfo.hasSubtleCrypto) {
+                    console.log(`使用移动端兼容的AWS S3客户端 (Android强制: ${envInfo.isAndroid})`);
                     return new MobileCompatibleAwsS3Client(settings);
                 } else {
                     console.log('使用标准AWS S3客户端');

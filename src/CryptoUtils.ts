@@ -15,7 +15,7 @@ export class PlatformDetector {
      */
     static isMobile(): boolean {
         // 检测Obsidian移动端
-        // @ts-ignore
+        // @ts-expect-error - Obsidian 私有 API
         if (window.app?.isMobile) {
             return true;
         }
@@ -156,18 +156,16 @@ export class CryptoUtils {
             
             // Android设备使用更激进的polyfill策略
             if (envInfo.isAndroid) {
-                // 完全替换crypto对象
-                // @ts-ignore
-                window.crypto = polyfillCrypto;
+                    // 完全替换crypto对象
+                    window.crypto = polyfillCrypto;
                 console.log('Android设备：完整替换crypto对象');
             } else {
                 // 其他设备使用渐进式安装
                 if (!window.crypto) {
-                    // @ts-ignore
                     window.crypto = polyfillCrypto;
                     console.log('完整crypto对象polyfill安装成功');
                 } else if (!window.crypto.subtle) {
-                    // @ts-ignore
+                    // @ts-expect-error - 替换只读的 window.crypto.subtle
                     window.crypto.subtle = polyfillCrypto.subtle;
                     console.log('SubtleCrypto polyfill安装成功');
                 }
@@ -206,9 +204,9 @@ export class CryptoUtils {
             
             // Android设备提供更详细的错误信息
             if (envInfo.isAndroid) {
-                throw new Error(`Android设备加密库初始化失败: ${error.message}。请尝试重启Obsidian或检查网络连接。`);
+                throw new Error(`Android设备加密库初始化失败: ${(error as Error).message}。请尝试重启Obsidian或检查网络连接。`);
             } else {
-                throw new Error(`无法安装加密库polyfill: ${error.message}`);
+                throw new Error(`无法安装加密库polyfill: ${(error as Error).message}`);
             }
         }
     }
