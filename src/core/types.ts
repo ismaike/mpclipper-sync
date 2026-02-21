@@ -95,7 +95,7 @@ export type ConflictAction =
 export interface SyncSnapshot {
     /** 快照版本号 */
     version: number;
-    /** 快照创建时间戳（毫秒） */
+    /** 列举开始时间戳（毫秒），用于判断文件是否在上次列举之后上传 */
     timestamp: number;
     /** 实体映射表：key -> Entity */
     entities: Record<string, Entity>;

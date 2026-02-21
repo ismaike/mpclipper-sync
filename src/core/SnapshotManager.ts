@@ -70,15 +70,10 @@ export class SnapshotManager {
         }
     }
 
-    /**
-     * 从远端实体列表构建快照
-     * @param entities 远端实体列表
-     * @returns 新的快照对象
-     */
-    buildSnapshotFromEntities(entities: Entity[]): SyncSnapshot {
+    buildSnapshotFromEntities(entities: Entity[], timestamp = Date.now()): SyncSnapshot {
         const snapshot: SyncSnapshot = {
             version: SNAPSHOT_VERSION,
-            timestamp: Date.now(),
+            timestamp,
             entities: {}
         };
 
