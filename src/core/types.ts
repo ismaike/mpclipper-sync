@@ -145,6 +145,8 @@ export interface ExecutionResult {
     failed: Array<{ key: string; error: string }>;
     /** 跳过的文件列表 */
     skipped: string[];
+    /** 本次下载的总字节数 */
+    bytesDownloaded: number;
 }
 
 /**
@@ -169,6 +171,8 @@ export interface SyncResult {
         total: number;
         /** 本地已移除的文件数（用户移走/删除了同步过的文件） */
         localRemoved?: number;
+        /** 本次下载的总字节数 */
+        bytesDownloaded?: number;
     };
 }
 
