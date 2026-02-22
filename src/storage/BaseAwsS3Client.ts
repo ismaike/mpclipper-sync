@@ -222,8 +222,8 @@ export abstract class BaseAwsS3Client {
             return null;
         } catch (error) {
             logger.warn('BaseAwsS3Client', `下载 AWS S3 文件 ${key} 失败:`, error);
-            this.handleS3Error(error, '下载文件失败');
-            return null;
+            this.handleS3Error(error, `下载文件失败: ${key}`);
+            throw error;
         }
     }
 

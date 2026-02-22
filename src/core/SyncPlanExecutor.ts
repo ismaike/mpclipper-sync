@@ -292,8 +292,9 @@ export class SyncPlanExecutor {
         }
 
         const content = await this.s3Client.downloadFile(remoteKey);
-        if (!content) {
-            throw new Error('下载内容为空');
+        if (content === null || content === undefined) {
+            // downloadFile now throws on real S3 errors; this guards against empty file edge case
+            throw new Error(`下载文件内容为空: ${remoteKey}`);
         }
 
         const bytes = new TextEncoder().encode(content).length;
