@@ -6,7 +6,8 @@
 import { App, Notice, PluginSettingTab, Setting } from 'obsidian';
 import DocumentSyncerPlugin from '../../main';
 import { S3ApiClient } from '../storage';
-import { DocumentSyncerSettings } from '../types';
+import { DocumentSyncerSettings, StorageType } from '../types';
+import { ConflictAction } from '../core/types';
 import { ImportConfigModal } from './ImportConfigModal';
 import { ResetSyncTimestampModal } from './ResetSyncTimestampModal';
 import { logger } from '../Logger';
@@ -108,7 +109,7 @@ export class MainSettingTab extends PluginSettingTab {
                 .addOption('minio', 'MinIO')
                 .setValue(this.plugin.settings.storageType)
                 .onChange(async (value: string) => {
-                    this.plugin.settings.storageType = value as any;
+                    this.plugin.settings.storageType = value as StorageType;
                     await this.plugin.saveSettings();
                     // 根据选择显示/隐藏 region 输入框
                     if (regionSetting) {
@@ -226,7 +227,7 @@ export class MainSettingTab extends PluginSettingTab {
                 .addOption('skip', '跳过冲突文件')
                 .setValue(this.plugin.settings.conflictAction || 'keep_newer')
                 .onChange(async (value: string) => {
-                    this.plugin.settings.conflictAction = value as any;
+                    this.plugin.settings.conflictAction = value as ConflictAction;
                     await this.plugin.saveSettings();
                 }));
 
@@ -422,23 +423,23 @@ export class MainSettingTab extends PluginSettingTab {
                     const typedKey = key as keyof DocumentSyncerSettings;
                     if (typedKey === 'lastSyncTimestamp' || typedKey === 'lastSyncTime') {
                         if (!currentSettings[typedKey] || currentSettings[typedKey] === 0) {
-                            (currentSettings as any)[typedKey] = importedSettings[typedKey];
+                            Object.assign(currentSettings, { [typedKey]: importedSettings[typedKey] });
                         }
                     } 
                     // 特殊处理 storageType，如果导入的配置中有则使用，否则根据 endpoint 判断
                     else if (typedKey === 'storageType') {
-                        (currentSettings as any)[typedKey] = importedSettings[typedKey];
+                        Object.assign(currentSettings, { [typedKey]: importedSettings[typedKey] });
                     }
                     // 兼容旧版本配置，如果没有 storageType 字段，则根据 endpoint 判断是否为 minio
                     else if (typedKey === 's3Endpoint' && !('storageType' in importedSettings)) {
-                        (currentSettings as any)[typedKey] = importedSettings[typedKey];
+                        Object.assign(currentSettings, { [typedKey]: importedSettings[typedKey] });
                         // 如果 endpoint 包含 minio 关键词，则设置为 minio 类型
                         if (importedSettings[typedKey] && importedSettings[typedKey].toLowerCase().includes('minio')) {
                             currentSettings.storageType = 'minio';
                         }
                     }
                     else if (typedKey in currentSettings) {
-                        (currentSettings as any)[typedKey] = importedSettings[typedKey];
+                        Object.assign(currentSettings, { [typedKey]: importedSettings[typedKey] });
                     }
                 }
             }
