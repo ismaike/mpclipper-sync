@@ -62,7 +62,7 @@ export class AliyunOSSClient implements ICloudStorageClient {
             let pageCount = 0;
 
             do {
-                const listParams: any = {
+                const listParams: OSS.ListObjectsQuery = {
                     prefix: this.settings.s3FilePath,
                     'max-keys': PAGE_SIZE
                 };
