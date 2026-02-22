@@ -47,7 +47,7 @@ export default class DocumentSyncerPlugin extends Plugin {
         }
 
         // 插件加载完成（移除了加载通知，避免每次启动都弹窗）
-        console.log('MpClipper Sync 插件已加载');
+        logger.debug('MpClipper', 'MpClipper Sync 插件已加载');
     }
 
     onunload() {
@@ -121,7 +121,7 @@ export default class DocumentSyncerPlugin extends Plugin {
             
             return result.success;
         } catch (error) {
-            console.error('同步文档失败:', error);
+            logger.error('MpClipper', '同步文档失败:', error);
             new Notice(`同步文档失败: ${(error as Error).message}`);
             return false;
         } finally {
@@ -157,7 +157,7 @@ export default class DocumentSyncerPlugin extends Plugin {
 
         const intervalMinutes = this.settings.autoSyncInterval;
         if (!intervalMinutes || intervalMinutes <= 0) {
-            console.warn('[MpClipper] autoSyncInterval 无效，自动同步未启动');
+            logger.warn('MpClipper', 'autoSyncInterval 无效，自动同步未启动');
             return;
         }
 

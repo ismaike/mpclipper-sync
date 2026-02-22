@@ -3,6 +3,7 @@ import { ICloudStorageClient } from './ICloudStorageClient';
 import { DocumentSyncerSettings } from '../types';
 import { BaseAwsS3Client } from './BaseAwsS3Client';
 import { CryptoUtils, PlatformDetector } from '../CryptoUtils';
+import { logger } from '../Logger';
 
 export class MobileCompatibleAwsS3Client extends BaseAwsS3Client implements ICloudStorageClient {
     private client: S3Client | null = null;
@@ -20,10 +21,10 @@ export class MobileCompatibleAwsS3Client extends BaseAwsS3Client implements IClo
         const envInfo = PlatformDetector.getEnvironmentInfo();
 
         try {
-            console.log('开始初始化移动端兼容AWS S3客户端', { envInfo });
+            logger.debug('MobileCompatibleAwsS3Client', '开始初始化移动端兼容AWS S3客户端', { envInfo });
 
             if (envInfo.isAndroid) {
-                console.log('检测到Android设备，使用Android专门的初始化策略');
+                logger.debug('MobileCompatibleAwsS3Client', '检测到Android设备，使用Android专门的初始化策略');
                 await new Promise(resolve => setTimeout(resolve, 1000));
             }
 
@@ -34,14 +35,14 @@ export class MobileCompatibleAwsS3Client extends BaseAwsS3Client implements IClo
             const retryDelay = envInfo.isAndroid ? 500 : 200;
 
             while (!CryptoUtils.isReady() && retryCount < maxRetries) {
-                console.log(`等待加密环境就绪，重试 ${retryCount + 1}/${maxRetries} (${envInfo.isAndroid ? 'Android' : 'Other'})`);
+                logger.debug('MobileCompatibleAwsS3Client', `等待加密环境就绪，重试 ${retryCount + 1}/${maxRetries} (${envInfo.isAndroid ? 'Android' : 'Other'})`);
                 await new Promise(resolve => setTimeout(resolve, retryDelay));
                 retryCount++;
             }
 
             if (!CryptoUtils.isReady()) {
                 const diagnosticInfo = CryptoUtils.getDiagnosticInfo();
-                console.error('加密环境初始化失败，诊断信息:', diagnosticInfo);
+                logger.error('MobileCompatibleAwsS3Client', '加密环境初始化失败，诊断信息:', diagnosticInfo);
 
                 if (envInfo.isAndroid) {
                     throw new Error(`Android设备加密环境初始化失败。这可能是由于Android WebView的限制。建议：\n1. 重启Obsidian应用\n2. 检查网络连接\n3. 确保Obsidian是最新版本\n\n技术信息: ${JSON.stringify(diagnosticInfo.environment)}`);
@@ -51,9 +52,9 @@ export class MobileCompatibleAwsS3Client extends BaseAwsS3Client implements IClo
             }
 
             this.isInitialized = true;
-            console.log(`移动端兼容AWS S3客户端初始化完成 (${envInfo.isAndroid ? 'Android优化模式' : '标准移动端模式'})`);
+            logger.debug('MobileCompatibleAwsS3Client', `移动端兼容AWS S3客户端初始化完成 (${envInfo.isAndroid ? 'Android优化模式' : '标准移动端模式'})`);
         } catch (error) {
-            console.error('AWS S3客户端初始化失败:', error);
+            logger.error('MobileCompatibleAwsS3Client', 'AWS S3客户端初始化失败:', error);
 
             if (envInfo.isAndroid) {
                 throw new Error(`Android设备同步功能初始化失败: ${(error as Error).message}\n\n建议解决方案:\n1. 完全关闭并重新打开Obsidian\n2. 检查网络连接是否稳定\n3. 尝试切换到WiFi网络\n4. 清除Obsidian应用缓存后重试`);
@@ -97,7 +98,7 @@ export class MobileCompatibleAwsS3Client extends BaseAwsS3Client implements IClo
 
             this.client = new S3Client(clientConfig);
 
-            console.log('AWS S3客户端创建成功', {
+            logger.debug('MobileCompatibleAwsS3Client', 'AWS S3客户端创建成功', {
                 environment: envInfo,
                 isCloudflareR2,
                 sha256Implementation: envInfo.isMobile || envInfo.isWebView ? 'JS' : 'Browser'

@@ -5,6 +5,7 @@
 
 import { Sha256 } from '@aws-crypto/sha256-browser';
 import { Sha256 as Sha256Node } from '@aws-crypto/sha256-js';
+import { logger } from './Logger';
 
 /**
  * 平台检测工具
@@ -73,7 +74,7 @@ export class PlatformDetector {
         try {
             return !!(window.crypto && window.crypto.subtle && typeof window.crypto.subtle.digest === 'function');
         } catch (error) {
-            console.warn('SubtleCrypto检测失败:', error);
+            logger.warn('CryptoUtils', 'SubtleCrypto检测失败:', error);
             return false;
         }
     }
@@ -118,7 +119,7 @@ export class CryptoUtils {
         }
 
         const envInfo = PlatformDetector.getEnvironmentInfo();
-        console.log('初始化加密环境，环境信息:', envInfo);
+        logger.debug('CryptoUtils', '初始化加密环境，环境信息:', envInfo);
 
         // 如果SubtleCrypto不可用，尝试安装polyfill
         if (!envInfo.hasSubtleCrypto) {
@@ -126,7 +127,7 @@ export class CryptoUtils {
         }
 
         this._isInitialized = true;
-        console.log('加密环境初始化完成');
+        logger.debug('CryptoUtils', '加密环境初始化完成');
     }
 
     /**
@@ -138,12 +139,12 @@ export class CryptoUtils {
         }
 
         const envInfo = PlatformDetector.getEnvironmentInfo();
-        console.log('正在安装crypto polyfill，环境:', envInfo);
+        logger.debug('CryptoUtils', '正在安装crypto polyfill，环境:', envInfo);
 
         try {
             // Android设备需要更多的初始化时间
             if (envInfo.isAndroid) {
-                console.log('检测到Android设备，使用Android优化的polyfill策略');
+                logger.debug('CryptoUtils', '检测到Android设备，使用Android优化的polyfill策略');
                 // Android设备等待更长时间让WebView环境稳定
                 await new Promise(resolve => setTimeout(resolve, 500));
             }
@@ -158,16 +159,16 @@ export class CryptoUtils {
             if (envInfo.isAndroid) {
                 // 完全替换crypto对象
                 window.crypto = polyfillCrypto;
-                console.log('Android设备：完整替换crypto对象');
+                logger.debug('CryptoUtils', 'Android设备：完整替换crypto对象');
             } else {
                 // 其他设备使用渐进式安装
                 if (!window.crypto) {
                     window.crypto = polyfillCrypto;
-                    console.log('完整crypto对象polyfill安装成功');
+                    logger.debug('CryptoUtils', '完整crypto对象polyfill安装成功');
                 } else if (!window.crypto.subtle) {
                     // @ts-expect-error - 替换只读的 window.crypto.subtle
                     window.crypto.subtle = polyfillCrypto.subtle;
-                    console.log('SubtleCrypto polyfill安装成功');
+                    logger.debug('CryptoUtils', 'SubtleCrypto polyfill安装成功');
                 }
             }
 
@@ -185,7 +186,7 @@ export class CryptoUtils {
                         break;
                     }
                 } catch (testError) {
-                    console.warn(`Polyfill验证尝试 ${i + 1}/${maxRetries} 失败:`, testError);
+                    logger.warn('CryptoUtils', `Polyfill验证尝试 ${i + 1}/${maxRetries} 失败:`, testError);
                     if (i < maxRetries - 1) {
                         await new Promise(resolve => setTimeout(resolve, 200));
                     }
@@ -194,12 +195,12 @@ export class CryptoUtils {
 
             if (verified) {
                 this._polyfillInstalled = true;
-                console.log(`Crypto polyfill验证成功 (${envInfo.isAndroid ? 'Android优化模式' : '标准模式'})`);
+                logger.debug('CryptoUtils', `Crypto polyfill验证成功 (${envInfo.isAndroid ? 'Android优化模式' : '标准模式'})`);
             } else {
                 throw new Error('Polyfill安装后多次验证都失败');
             }
         } catch (error) {
-            console.error('安装crypto polyfill失败:', error);
+            logger.error('CryptoUtils', '安装crypto polyfill失败:', error);
             this._polyfillInstalled = false;
             
             // Android设备提供更详细的错误信息
@@ -219,12 +220,12 @@ export class CryptoUtils {
         
         // 在移动端或WebView环境中，优先使用JS实现
         if (envInfo.isMobile || envInfo.isWebView || !envInfo.hasSubtleCrypto) {
-            console.log('使用JS版本的SHA256实现');
+            logger.debug('CryptoUtils', '使用JS版本的SHA256实现');
             return Sha256Node;
         }
         
         // 桌面端使用浏览器原生实现
-        console.log('使用浏览器原生SHA256实现');
+        logger.debug('CryptoUtils', '使用浏览器原生SHA256实现');
         return Sha256;
     }
 

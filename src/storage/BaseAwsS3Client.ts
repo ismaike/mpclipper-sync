@@ -34,7 +34,7 @@ export abstract class BaseAwsS3Client {
 
         const trimmedKey = key.trim();
         if (trimmedKey !== key) {
-            console.warn(`${keyName} 包含前后空格，已自动清理`);
+            logger.warn('BaseAwsS3Client', `${keyName} 包含前后空格，已自动清理`);
         }
 
         if (trimmedKey.length === 0) {
@@ -78,7 +78,7 @@ export abstract class BaseAwsS3Client {
 
         if (message.includes('SubtleCrypto')) {
             new Notice('❌ 加密API错误：密钥格式可能不正确。请检查访问密钥和密钥格式，或尝试重新输入密钥。');
-            console.error(`Web Crypto API 错误详情 (${context}):`, {
+            logger.error('BaseAwsS3Client', `Web Crypto API 错误详情 (${context}):`, {
                 message,
                 stack: err?.stack,
                 accessKeyLength: this.settings.s3AccessKey?.length,
@@ -109,7 +109,7 @@ export abstract class BaseAwsS3Client {
             await client.send(new ListObjectsV2Command(params));
             return true;
         } catch (error) {
-            console.warn('AWS S3 连接测试失败:', error);
+            logger.warn('BaseAwsS3Client', 'AWS S3 连接测试失败:', error);
             this.handleS3Error(error, '连接测试失败');
             return false;
         }
@@ -188,7 +188,7 @@ export abstract class BaseAwsS3Client {
             }
 
             s3Objects.sort((a, b) => a.lastModified.getTime() - b.lastModified.getTime());
-            console.log(`[S3] 获取文件列表完成，共处理 ${pageCount} 页，找到 ${s3Objects.length} 个Markdown文件`);
+            logger.debug('S3', `获取文件列表完成，共处理 ${pageCount} 页，找到 ${s3Objects.length} 个Markdown文件`);
             
             logger.debug('S3', '列举完成', {
                 totalPages: pageCount,
@@ -199,7 +199,7 @@ export abstract class BaseAwsS3Client {
             
             return s3Objects;
         } catch (error) {
-            console.error('获取 AWS S3 文件列表失败:', error);
+            logger.error('BaseAwsS3Client', '获取 AWS S3 文件列表失败:', error);
             this.handleS3Error(error, '获取文件列表失败');
             return [];
         }
@@ -224,7 +224,7 @@ export abstract class BaseAwsS3Client {
 
             return null;
         } catch (error) {
-            console.warn(`下载 AWS S3 文件 ${key} 失败:`, error);
+            logger.warn('BaseAwsS3Client', `下载 AWS S3 文件 ${key} 失败:`, error);
             this.handleS3Error(error, '下载文件失败');
             return null;
         }

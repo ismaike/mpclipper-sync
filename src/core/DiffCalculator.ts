@@ -149,7 +149,7 @@ export class DiffCalculator {
         }
 
         // 输出总体统计
-        console.log(`[同步] 决策统计: 待下载 ${pullCount}, 跳过 ${skipCount}, 冲突 ${conflictCount}`);
+        logger.debug('DiffCalculator', `决策统计: 待下载 ${pullCount}, 跳过 ${skipCount}, 冲突 ${conflictCount}`);
 
         // 如果有跳过的文件，输出跳过原因分布
         if (skipCount > 0) {
@@ -170,7 +170,7 @@ export class DiffCalculator {
             if (remoteModified > 0 && skipCount > 0) skipReasons.push(`远端已修改但本地存在 ${remoteModified}`);
 
             if (skipReasons.length > 0) {
-                console.log(`[同步] 跳过原因: ${skipReasons.join(', ')}`);
+                logger.debug('DiffCalculator', `跳过原因: ${skipReasons.join(', ')}`);
             }
         }
     }

@@ -135,7 +135,7 @@ export class SyncPlanExecutor {
         const folderCount = plan.filter(p => p.action === 'create_folder').length;
         const downloadCount = plan.filter(p => p.action === 'download').length;
         
-        console.log(`[SyncPlanExecutor] 生成计划: ${folderCount} 个目录, ${downloadCount} 个文件`);
+        logger.debug('SyncPlanExecutor', `生成计划: ${folderCount} 个目录, ${downloadCount} 个文件`);
         logger.debug('SyncPlanExecutor', '执行计划生成完成', {
             totalTasks: plan.length,
             folders: folderCount,
@@ -164,7 +164,7 @@ export class SyncPlanExecutor {
         };
 
         if (plan.length === 0) {
-            console.log('[SyncPlanExecutor] 无需执行任何操作');
+            logger.debug('SyncPlanExecutor', '无需执行任何操作');
             return result;
         }
 
@@ -179,7 +179,7 @@ export class SyncPlanExecutor {
                 result.success.push(task.key);
             } catch (error) {
                 // 目录创建失败通常不是致命错误
-                console.warn(`[SyncPlanExecutor] 创建目录失败: ${task.key}`, error);
+                logger.warn('SyncPlanExecutor', `创建目录失败: ${task.key}`, error);
             }
         }
 
@@ -228,7 +228,7 @@ export class SyncPlanExecutor {
 
         await Promise.all(downloadPromises);
 
-        console.log(`[SyncPlanExecutor] 执行完成: 新增 ${result.success.length}, 跳过 ${result.skipped.length}, 失败 ${result.failed.length}`);
+        logger.debug('SyncPlanExecutor', `执行完成: 新增 ${result.success.length}, 跳过 ${result.skipped.length}, 失败 ${result.failed.length}`);
         return result;
     }
 
@@ -264,7 +264,7 @@ export class SyncPlanExecutor {
                 const result = await this.downloadFile(task);
                 return result;
             } catch (error) {
-                console.warn(`[SyncPlanExecutor] 下载失败 (${attempt}/${maxRetries}): ${task.key}`, error);
+                logger.warn('SyncPlanExecutor', `下载失败 (${attempt}/${maxRetries}): ${task.key}`, error);
 
                 if (attempt < maxRetries) {
                     const delay = Math.pow(2, attempt) * 1000 + Math.random() * 500;

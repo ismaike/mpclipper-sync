@@ -2,6 +2,7 @@ import OSS from 'ali-oss';
 import { ICloudStorageClient } from './ICloudStorageClient';
 import { DocumentSyncerSettings, S3Object } from '../types';
 import { Notice } from 'obsidian';
+import { logger } from '../Logger';
 
 export class AliyunOSSClient implements ICloudStorageClient {
     private client: OSS | null = null;
@@ -28,7 +29,7 @@ export class AliyunOSSClient implements ICloudStorageClient {
     private extractRegionFromEndpoint(endpoint: string): string {
         const match = endpoint.match(/oss-([^.]+)\.aliyuncs\.com/);
         if (!match) {
-            console.warn(`[AliyunOSSClient] 无法从 endpoint 解析 region: ${endpoint}，使用默认值 cn-hangzhou`);
+            logger.warn('AliyunOSSClient', `无法从 endpoint 解析 region: ${endpoint}，使用默认值 cn-hangzhou`);
         }
         return match ? match[1] : 'cn-hangzhou';
     }
@@ -44,7 +45,7 @@ export class AliyunOSSClient implements ICloudStorageClient {
             }, {});
             return true;
         } catch (error) {
-            console.warn('阿里云 OSS 连接测试失败:', error);
+            logger.warn('AliyunOSSClient', '阿里云 OSS 连接测试失败:', error);
             return false;
         }
     }
@@ -108,10 +109,10 @@ export class AliyunOSSClient implements ICloudStorageClient {
 
             s3Objects.sort((a, b) => a.lastModified.getTime() - b.lastModified.getTime());
 
-            console.log(`[AliyunOSSClient] 共处理 ${pageCount} 页，找到 ${s3Objects.length} 个Markdown文件`);
+            logger.debug('AliyunOSSClient', `共处理 ${pageCount} 页，找到 ${s3Objects.length} 个Markdown文件`);
             return s3Objects;
         } catch (error) {
-            console.error('获取阿里云 OSS 文件列表失败:', error);
+            logger.error('AliyunOSSClient', '获取阿里云 OSS 文件列表失败:', error);
             new Notice(`获取文件列表失败: ${(error as Error).message}`);
             return [];
         }
@@ -128,7 +129,7 @@ export class AliyunOSSClient implements ICloudStorageClient {
             }
             return null;
         } catch (error) {
-            console.warn(`下载阿里云 OSS 文件 ${key} 失败:`, error);
+            logger.warn('AliyunOSSClient', `下载阿里云 OSS 文件 ${key} 失败:`, error);
             new Notice(`下载文件失败: ${(error as Error).message}`);
             return null;
         }

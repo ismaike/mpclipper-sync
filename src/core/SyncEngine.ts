@@ -113,7 +113,7 @@ export class SyncEngine {
                 };
             }
 
-            console.log(`[SyncEngine] 远端文件数: ${remoteEntities.length}`);
+            logger.debug('SyncEngine', `远端文件数: ${remoteEntities.length}`);
 
             // 2. 扫描本地文件（使用与远端相同的 groupByDate 设置，确保 key 匹配）
             this.updateProgress({ status: 'scanning', message: '正在扫描本地文件...' });
@@ -123,7 +123,7 @@ export class SyncEngine {
             );
             if (this.isAborted) return this.abortedResult(startTime);
 
-            console.log(`[SyncEngine] 本地文件数: ${localEntities.filter(e => !e.isFolder).length}`);
+            logger.debug('SyncEngine', `本地文件数: ${localEntities.filter(e => !e.isFolder).length}`);
 
             // 3. 加载上次快照
             this.updateProgress({ status: 'calculating', message: '正在计算同步差异...' });
@@ -131,7 +131,7 @@ export class SyncEngine {
             
             const isFirstSync = !prevSnapshot;
             if (isFirstSync) {
-                console.log('[SyncEngine] 首次同步，将下载所有远端文件');
+                logger.debug('SyncEngine', '首次同步，将下载所有远端文件');
             }
 
             // 设置上次同步时间戳（用于判断文件是否在上次同步之后创建）
@@ -214,7 +214,7 @@ export class SyncEngine {
             return result;
 
         } catch (error) {
-            console.error('[SyncEngine] 同步失败:', error);
+            logger.error('SyncEngine', '同步失败:', error);
             this.updateProgress({ status: 'failed', message: `同步失败: ${(error as Error).message}` });
             new Notice(`同步失败: ${(error as Error).message}`);
 
@@ -314,7 +314,7 @@ export class SyncEngine {
 
         try {
             await this.vault.createFolder(this.settings.syncFolder);
-            console.log(`[SyncEngine] 创建同步文件夹: ${this.settings.syncFolder}`);
+            logger.debug('SyncEngine', `创建同步文件夹: ${this.settings.syncFolder}`);
         } catch (error) {
             const errorMessage = (error as Error).message?.toLowerCase() || '';
             if (!errorMessage.includes('already exists') && !errorMessage.includes('folder exists')) {
@@ -398,11 +398,11 @@ export class SyncEngine {
         new Notice(message);
 
         if (failed > 0) {
-            console.warn(`[SyncEngine] 有 ${failed} 个文件同步失败，建议重新同步`);
+            logger.warn('SyncEngine', `有 ${failed} 个文件同步失败，建议重新同步`);
         }
         
         if (localRemoved && localRemoved > 0) {
-            console.log(`[SyncEngine] ${localRemoved} 个文件因本地已移除而跳过（如需重新同步，请使用"重置同步状态"功能）`);
+            logger.debug('SyncEngine', `${localRemoved} 个文件因本地已移除而跳过（如需重新同步，请使用"重置同步状态"功能）`);
         }
     }
 
@@ -421,4 +421,3 @@ export class SyncEngine {
         return await this.snapshotManager.getSnapshotInfo();
     }
 }
-

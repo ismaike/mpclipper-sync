@@ -41,7 +41,7 @@ export class LocalScanner {
         if (normalizedFolder) {
             const folder = this.vault.getAbstractFileByPath(normalizedFolder);
             if (!(folder instanceof TFolder)) {
-                console.log(`[LocalScanner] 同步文件夹不存在: ${normalizedFolder}`);
+                logger.debug('LocalScanner', `同步文件夹不存在: ${normalizedFolder}`);
                 return [];
             }
         }
@@ -111,7 +111,7 @@ export class LocalScanner {
                     entityMap.set(key, entity);
                 }
             } catch (error) {
-                console.warn(`[LocalScanner] 获取文件元数据失败: ${file.path}`, error);
+                logger.warn('LocalScanner', `获取文件元数据失败: ${file.path}`, error);
             }
         }
 

@@ -29,7 +29,7 @@ export class SnapshotManager {
             const exists = await this.vault.adapter.exists(SNAPSHOT_PATH);
             if (!exists) {
                 logger.debug('SnapshotManager', '快照文件不存在，将进行全量同步');
-                console.log('[SnapshotManager] 快照文件不存在，将进行全量同步');
+                logger.debug('SnapshotManager', '快照文件不存在，将进行全量同步');
                 return null;
             }
 
@@ -41,7 +41,7 @@ export class SnapshotManager {
                     expected: SNAPSHOT_VERSION,
                     actual: snapshot.version
                 });
-                console.warn(`[SnapshotManager] 快照版本不匹配（当前: ${SNAPSHOT_VERSION}, 文件: ${snapshot.version}），将进行全量同步`);
+                logger.warn('SnapshotManager', `快照版本不匹配（当前: ${SNAPSHOT_VERSION}, 文件: ${snapshot.version}），将进行全量同步`);
                 return null;
             }
 
@@ -55,7 +55,7 @@ export class SnapshotManager {
 
             return snapshot;
         } catch (error) {
-            console.warn('[SnapshotManager] 加载快照失败:', error);
+            logger.warn('SnapshotManager', '加载快照失败:', error);
             return null;
         }
     }
@@ -76,7 +76,7 @@ export class SnapshotManager {
 
             // 快照保存成功，不打印详细日志
         } catch (error) {
-            console.error('[SnapshotManager] 保存快照失败:', error);
+            logger.error('SnapshotManager', '保存快照失败:', error);
             throw error;
         }
     }
@@ -107,7 +107,7 @@ export class SnapshotManager {
                 // 快照清除成功
             }
         } catch (error) {
-            console.warn('[SnapshotManager] 清除快照失败:', error);
+            logger.warn('SnapshotManager', '清除快照失败:', error);
         }
     }
 

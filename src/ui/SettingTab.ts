@@ -394,7 +394,7 @@ export class MainSettingTab extends PluginSettingTab {
             
             new Notice(`✅ 配置已成功备份到: ${filename}\n请妥善保管此文件，它可能包含敏感信息。`);
         } catch (error) {
-            console.error('备份配置失败:', error);
+            logger.error('SettingTab', '备份配置失败:', error);
             new Notice('❌ 备份配置失败，请检查控制台获取更多信息。');
         }
     }
@@ -449,7 +449,7 @@ export class MainSettingTab extends PluginSettingTab {
             new Notice('✅ 配置导入成功！');
             
         } catch (error) {
-            console.error('导入配置失败:', error);
+            logger.error('SettingTab', '导入配置失败:', error);
             new Notice('❌ 导入失败：无效的 JSON 格式或数据不匹配。');
         }
     }

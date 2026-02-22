@@ -5,6 +5,7 @@ import { AliyunOSSClient } from './AliyunOSSClient';
 import { TencentCOSClient } from './TencentCOSClient';
 import { DocumentSyncerSettings } from '../types';
 import { PlatformDetector } from '../CryptoUtils';
+import { logger } from '../Logger';
 
 /** 
  * 云存储提供商类型
@@ -34,8 +35,8 @@ export class CloudStorageClientFactory {
         
         const envInfo = PlatformDetector.getEnvironmentInfo();
         
-        console.log(`检测到云存储提供商: ${provider}, endpoint: ${settings.s3Endpoint}`);
-        console.log('环境信息:', envInfo);
+        logger.debug('CloudStorageClientFactory', `检测到云存储提供商: ${provider}, endpoint: ${settings.s3Endpoint}`);
+        logger.debug('CloudStorageClientFactory', '环境信息:', envInfo);
         
         switch (provider) {
             case 'aliyun':
@@ -46,19 +47,19 @@ export class CloudStorageClientFactory {
                 // MinIO 使用 AWS S3 客户端，但需要特殊配置
                 // Android设备强制使用兼容客户端
                 if (envInfo.isAndroid || envInfo.isMobile || envInfo.isWebView || !envInfo.hasSubtleCrypto) {
-                    console.log(`使用移动端兼容的AWS S3客户端连接 MinIO (Android强制: ${envInfo.isAndroid})`);
+                    logger.debug('CloudStorageClientFactory', `使用移动端兼容的AWS S3客户端连接 MinIO (Android强制: ${envInfo.isAndroid})`);
                     return new MobileCompatibleAwsS3Client(settings);
                 } else {
-                    console.log('使用标准AWS S3客户端连接 MinIO');
+                    logger.debug('CloudStorageClientFactory', '使用标准AWS S3客户端连接 MinIO');
                     return new AwsS3Client(settings);
                 }
             case 'aws':
             default:
                 if (envInfo.isAndroid || envInfo.isMobile || envInfo.isWebView || !envInfo.hasSubtleCrypto) {
-                    console.log(`使用移动端兼容的AWS S3客户端 (Android强制: ${envInfo.isAndroid})`);
+                    logger.debug('CloudStorageClientFactory', `使用移动端兼容的AWS S3客户端 (Android强制: ${envInfo.isAndroid})`);
                     return new MobileCompatibleAwsS3Client(settings);
                 } else {
-                    console.log('使用标准AWS S3客户端');
+                    logger.debug('CloudStorageClientFactory', '使用标准AWS S3客户端');
                     return new AwsS3Client(settings);
                 }
         }
