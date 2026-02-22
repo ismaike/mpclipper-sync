@@ -7,7 +7,7 @@ import { logger } from '../Logger';
 
 export class MobileCompatibleAwsS3Client extends BaseAwsS3Client implements ICloudStorageClient {
     private client: S3Client | null = null;
-    private isInitialized: boolean = false;
+    private initPromise: Promise<void> | null = null;
     private readonly envInfo = PlatformDetector.getEnvironmentInfo();
 
     constructor(settings: DocumentSyncerSettings) {
@@ -15,16 +15,17 @@ export class MobileCompatibleAwsS3Client extends BaseAwsS3Client implements IClo
     }
 
     private async initializeIfNeeded(): Promise<void> {
-        if (this.isInitialized) {
-            return;
+        if (!this.initPromise) {
+            this.initPromise = this._doInitialize();
         }
+        await this.initPromise;
+    }
 
-        const envInfo = PlatformDetector.getEnvironmentInfo();
-
+    private async _doInitialize(): Promise<void> {
         try {
-            logger.debug('MobileCompatibleAwsS3Client', '开始初始化移动端兼容AWS S3客户端', { envInfo });
+            logger.debug('MobileCompatibleAwsS3Client', '开始初始化移动端兼容AWS S3客户端', { envInfo: this.envInfo });
 
-            if (envInfo.isAndroid) {
+            if (this.envInfo.isAndroid) {
                 logger.debug('MobileCompatibleAwsS3Client', '检测到Android设备，使用Android专门的初始化策略');
                 await new Promise(resolve => setTimeout(resolve, 1000));
             }
@@ -32,11 +33,11 @@ export class MobileCompatibleAwsS3Client extends BaseAwsS3Client implements IClo
             await CryptoUtils.initialize();
 
             let retryCount = 0;
-            const maxRetries = envInfo.isAndroid ? 10 : 5;
-            const retryDelay = envInfo.isAndroid ? 500 : 200;
+            const maxRetries = this.envInfo.isAndroid ? 10 : 5;
+            const retryDelay = this.envInfo.isAndroid ? 500 : 200;
 
             while (!CryptoUtils.isReady() && retryCount < maxRetries) {
-                logger.debug('MobileCompatibleAwsS3Client', `等待加密环境就绪，重试 ${retryCount + 1}/${maxRetries} (${envInfo.isAndroid ? 'Android' : 'Other'})`);
+                logger.debug('MobileCompatibleAwsS3Client', `等待加密环境就绪，重试 ${retryCount + 1}/${maxRetries} (${this.envInfo.isAndroid ? 'Android' : 'Other'})`);
                 await new Promise(resolve => setTimeout(resolve, retryDelay));
                 retryCount++;
             }
@@ -45,19 +46,20 @@ export class MobileCompatibleAwsS3Client extends BaseAwsS3Client implements IClo
                 const diagnosticInfo = CryptoUtils.getDiagnosticInfo();
                 logger.error('MobileCompatibleAwsS3Client', '加密环境初始化失败，诊断信息:', diagnosticInfo);
 
-                if (envInfo.isAndroid) {
+                if (this.envInfo.isAndroid) {
                     throw new Error(`Android设备加密环境初始化失败。这可能是由于Android WebView的限制。建议：\n1. 重启Obsidian应用\n2. 检查网络连接\n3. 确保Obsidian是最新版本\n\n技术信息: ${JSON.stringify(diagnosticInfo.environment)}`);
                 } else {
                     throw new Error(`加密环境初始化失败。环境信息: ${JSON.stringify(diagnosticInfo.environment)}`);
                 }
             }
 
-            this.isInitialized = true;
-            logger.debug('MobileCompatibleAwsS3Client', `移动端兼容AWS S3客户端初始化完成 (${envInfo.isAndroid ? 'Android优化模式' : '标准移动端模式'})`);
+            logger.debug('MobileCompatibleAwsS3Client', `移动端兼容AWS S3客户端初始化完成 (${this.envInfo.isAndroid ? 'Android优化模式' : '标准移动端模式'})`);
         } catch (error) {
+            // 重置 initPromise，允许初始化失败后重试
+            this.initPromise = null;
             logger.error('MobileCompatibleAwsS3Client', 'AWS S3客户端初始化失败:', error);
 
-            if (envInfo.isAndroid) {
+            if (this.envInfo.isAndroid) {
                 throw new Error(`Android设备同步功能初始化失败: ${(error as Error).message}\n\n建议解决方案:\n1. 完全关闭并重新打开Obsidian\n2. 检查网络连接是否稳定\n3. 尝试切换到WiFi网络\n4. 清除Obsidian应用缓存后重试`);
             } else {
                 throw error;
@@ -70,7 +72,7 @@ export class MobileCompatibleAwsS3Client extends BaseAwsS3Client implements IClo
 
         if (!this.client) {
             const isCloudflareR2 = this.settings.s3Endpoint?.includes('r2.cloudflarestorage.com');
-            const envInfo = PlatformDetector.getEnvironmentInfo();
+            const envInfo = this.envInfo;
             const Sha256Implementation = CryptoUtils.getSha256Implementation();
             const accessKeyId = this.ensureStringFormat(this.settings.s3AccessKey);
             const secretAccessKey = this.ensureStringFormat(this.settings.s3AccessSecret);
@@ -110,7 +112,7 @@ export class MobileCompatibleAwsS3Client extends BaseAwsS3Client implements IClo
     }
 
     protected getPageSize(): number {
-        return PlatformDetector.getEnvironmentInfo().isMobile ? 50 : 100;
+        return this.envInfo.isMobile ? 50 : 100;
     }
 
     protected async pageDelay(pageCount: number): Promise<void> {
