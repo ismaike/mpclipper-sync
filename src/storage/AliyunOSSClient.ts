@@ -51,11 +51,11 @@ export class AliyunOSSClient implements ICloudStorageClient {
     }
 
     async listAllFiles(): Promise<S3Object[]> {
-        try {
-            if (!this.validateSettings()) {
-                return [];
-            }
+        if (!this.validateSettings()) {
+            throw new Error('存储配置不完整，请检查存储桶名称、端点和访问密钥');
+        }
 
+        try {
             const PAGE_SIZE = 100;
             const s3Objects: S3Object[] = [];
             let marker: string | undefined = undefined;
@@ -113,8 +113,7 @@ export class AliyunOSSClient implements ICloudStorageClient {
             return s3Objects;
         } catch (error) {
             logger.error('AliyunOSSClient', '获取阿里云 OSS 文件列表失败:', error);
-            new Notice(`获取文件列表失败: ${(error as Error).message}`);
-            return [];
+            throw error;
         }
     }
 

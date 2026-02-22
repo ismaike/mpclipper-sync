@@ -113,11 +113,11 @@ export abstract class BaseAwsS3Client {
     }
 
     async listAllFiles(): Promise<S3Object[]> {
-        try {
-            if (!this.validateSettings()) {
-                return [];
-            }
+        if (!this.validateSettings()) {
+            throw new Error('存储配置不完整，请检查存储桶名称、端点和访问密钥');
+        }
 
+        try {
             const PAGE_SIZE = this.getPageSize();
             const s3Objects: S3Object[] = [];
             let continuationToken: string | undefined = undefined;
@@ -197,8 +197,7 @@ export abstract class BaseAwsS3Client {
             return s3Objects;
         } catch (error) {
             logger.error('BaseAwsS3Client', '获取 AWS S3 文件列表失败:', error);
-            this.handleS3Error(error, '获取文件列表失败');
-            return [];
+            throw error;
         }
     }
 
