@@ -27,9 +27,8 @@ export class ImportConfigModal extends Modal {
 
         const textEl = contentEl.createEl('textarea', {
             placeholder: '请在此处粘贴您的 JSON 配置...',
+            attr: { spellcheck: 'false' },
         });
-        textEl.rows = 10;
-        textEl.style.width = '100%';
         textEl.addEventListener('input', (e) => {
             this.jsonInput = (e.target as HTMLTextAreaElement).value;
         });
