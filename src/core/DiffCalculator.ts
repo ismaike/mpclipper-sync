@@ -365,40 +365,5 @@ export class DiffCalculator {
     private isProtectedPath(key: string): boolean {
         return this.protectedPaths.some(p => key.startsWith(p) || key === p);
     }
-
-    /**
-     * 获取需要执行的实体列表（过滤掉 skip）
-     */
-    getActionableEntities(entities: MixedEntity[]): MixedEntity[] {
-        return entities.filter(e => e.decision !== 'skip');
-    }
-
-    /**
-     * 生成决策报告（用于调试）
-     */
-    generateReport(entities: MixedEntity[]): string {
-        const lines: string[] = ['=== 同步决策报告 ==='];
-
-        const grouped = new Map<string, MixedEntity[]>();
-        for (const entity of entities) {
-            const key = `${entity.decision || 'unknown'}_${entity.change || 'unknown'}`;
-            if (!grouped.has(key)) {
-                grouped.set(key, []);
-            }
-            grouped.get(key)!.push(entity);
-        }
-
-        for (const [key, items] of grouped) {
-            lines.push(`\n[${key}] (${items.length} 个文件)`);
-            for (const item of items.slice(0, 5)) {
-                lines.push(`  - ${item.key} (branch: ${item.decisionBranch})`);
-            }
-            if (items.length > 5) {
-                lines.push(`  ... 还有 ${items.length - 5} 个文件`);
-            }
-        }
-
-        return lines.join('\n');
-    }
 }
 

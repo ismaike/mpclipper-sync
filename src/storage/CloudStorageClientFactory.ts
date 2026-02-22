@@ -93,32 +93,4 @@ export class CloudStorageClientFactory {
         // 默认使用 AWS S3 兼容接口
         return 'aws';
     }
-    
-    /**
-     * 获取提供商名称（用于日志显示）
-     * @param provider 提供商类型
-     * @returns 提供商中文名称
-     */
-    static getProviderName(provider: CloudProvider): string {
-        switch (provider) {
-            case 'aliyun':
-                return '阿里云 OSS';
-            case 'tencent':
-                return '腾讯云 COS';
-            case 'minio':
-                return 'MinIO';
-            case 'aws':
-            default:
-                return 'AWS S3';
-        }
-    }
-    
-    /**
-     * 检测当前使用的云存储提供商
-     * @param endpoint 存储服务端点
-     * @returns 提供商类型
-     */
-    static detectProvider(endpoint: string): CloudProvider {
-        return this.detectCloudProvider(endpoint);
-    }
 } 

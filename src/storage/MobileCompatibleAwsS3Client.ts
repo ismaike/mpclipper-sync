@@ -119,12 +119,4 @@ export class MobileCompatibleAwsS3Client extends BaseAwsS3Client implements IClo
             await new Promise(resolve => setTimeout(resolve, 100));
         }
     }
-
-    getDiagnosticInfo(): { isInitialized: boolean; hasClient: boolean; cryptoDiagnostic: ReturnType<typeof CryptoUtils.getDiagnosticInfo> } {
-        return {
-            isInitialized: this.isInitialized,
-            hasClient: !!this.client,
-            cryptoDiagnostic: CryptoUtils.getDiagnosticInfo()
-        };
-    }
 }
