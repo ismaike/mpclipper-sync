@@ -186,6 +186,7 @@ export class SyncEngine {
             if (this.isAborted) return this.abortedResult(startTime);
 
             // 7. 保存新快照（排除下载失败的文件，确保下次同步会重试）
+            const syncEndTime = Math.floor(Date.now() / 1000); // Unix秒，与Entity.mtime单位一致
             const failedKeys = new Set(execResult.failed.map(f => f.key));
             const successfulRemoteEntities = failedKeys.size > 0
                 ? remoteEntities.filter(e => !failedKeys.has(e.key))
@@ -193,7 +194,7 @@ export class SyncEngine {
             if (failedKeys.size > 0) {
                 logger.debug('SyncEngine', `快照排除 ${failedKeys.size} 个下载失败的文件，下次同步将重试`);
             }
-            const newSnapshot = this.snapshotManager.buildSnapshotFromEntities(successfulRemoteEntities, listingStartTime);
+            const newSnapshot = this.snapshotManager.buildSnapshotFromEntities(successfulRemoteEntities, syncEndTime);
             await this.snapshotManager.saveSnapshot(newSnapshot);
 
             // 8. 完成

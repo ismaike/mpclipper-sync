@@ -240,6 +240,14 @@ export class CryptoUtils {
     }
 
     /**
+     * 重置初始化状态（热重载时调用，防止静态标志污染）
+     */
+    static reset(): void {
+        CryptoUtils._isInitialized = false;
+        CryptoUtils._polyfillInstalled = false;
+    }
+
+    /**
      * 获取环境诊断信息
      */
     static getDiagnosticInfo(): {

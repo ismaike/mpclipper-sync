@@ -29,7 +29,6 @@ export class SnapshotManager {
             const exists = await this.vault.adapter.exists(SNAPSHOT_PATH);
             if (!exists) {
                 logger.debug('SnapshotManager', '快照文件不存在，将进行全量同步');
-                logger.debug('SnapshotManager', '快照文件不存在，将进行全量同步');
                 return null;
             }
 

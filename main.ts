@@ -3,12 +3,14 @@ import { MainSettingTab } from './src/ui';
 import { SyncEngine } from './src/core/SyncEngine';
 import { DEFAULT_SETTINGS, DocumentSyncerSettings } from './src/types';
 import { logger } from './src/Logger';
+import { CryptoUtils } from './src/CryptoUtils';
 
 export default class DocumentSyncerPlugin extends Plugin {
     settings: DocumentSyncerSettings;
     private syncEngine: SyncEngine | null = null;
     private autoSyncIntervalId: number | null = null;
     private isSyncing: boolean = false; // 同步状态标志
+    private saveSettingsTimer: ReturnType<typeof setTimeout> | null = null; // 防抖定时器
 
     async onload() {
         await this.loadSettings();
@@ -51,11 +53,18 @@ export default class DocumentSyncerPlugin extends Plugin {
     }
 
     onunload() {
+        // 清理防抖定时器
+        if (this.saveSettingsTimer !== null) {
+            clearTimeout(this.saveSettingsTimer);
+            this.saveSettingsTimer = null;
+        }
         this.stopAutoSync();
         if (this.syncEngine) {
             this.syncEngine.abort();
             this.syncEngine = null;
         }
+        // 重置静态初始化标志，防止热重载后状态污染
+        CryptoUtils.reset();
     }
 
     async loadSettings() {
@@ -67,9 +76,16 @@ export default class DocumentSyncerPlugin extends Plugin {
 
     async saveSettings() {
         await this.saveData(this.settings);
-        if (!this.isSyncing) {
-            this.syncEngine = null; // 设置变更后重置引擎，下次同步重新初始化
+        // 防抖：用户停止输入500ms后才重置引擎，避免每次按键都重置
+        if (this.saveSettingsTimer !== null) {
+            clearTimeout(this.saveSettingsTimer);
         }
+        this.saveSettingsTimer = setTimeout(() => {
+            if (!this.isSyncing) {
+                this.syncEngine = null; // 设置变更后重置引擎，下次同步重新初始化
+            }
+            this.saveSettingsTimer = null;
+        }, 500);
     }
 
     private getOrCreateSyncEngine(): SyncEngine {
@@ -162,9 +178,11 @@ export default class DocumentSyncerPlugin extends Plugin {
         }
 
         const intervalMs = intervalMinutes * 60 * 1000;
-        this.autoSyncIntervalId = window.setInterval(() => {
-            this.syncDocuments();
-        }, intervalMs);
+        this.autoSyncIntervalId = this.registerInterval(
+            window.setInterval(() => {
+                this.syncDocuments();
+            }, intervalMs)
+        );
     }
 
     stopAutoSync() {
