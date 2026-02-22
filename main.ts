@@ -80,17 +80,7 @@ export default class DocumentSyncerPlugin extends Plugin {
             };
         }
         
-        if (!this.settings.fileETags) {
-            this.settings.fileETags = {};
-        }
-        
-        // 清理过期的断点续传状态（超过1小时的）
-        if (this.settings.resumeState && 
-            Date.now() - this.settings.resumeState.timestamp > 60 * 60 * 1000) {
-            console.log('清理过期的断点续传状态');
-            this.settings.resumeState = undefined;
-            await this.saveSettings();
-        }
+
     }
 
     async saveSettings() {

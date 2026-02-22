@@ -287,8 +287,6 @@ export class MainSettingTab extends PluginSettingTab {
                 .setWarning()
                 .onClick(async () => {
                     await this.plugin.resetSyncState();
-                    // 同时清除旧版 ETag 映射表
-                    this.plugin.settings.fileETags = {};
                     await this.plugin.saveSettings();
                     this.display(); // Refresh UI
                 }));
