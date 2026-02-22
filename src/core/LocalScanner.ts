@@ -129,7 +129,7 @@ export class LocalScanner {
                         scannedFolders.add(currentPath);
                         folderEntities.push({
                             key: currentPath,
-                            keyRaw: `${normalizedFolder}/${currentPath}`,
+                            keyRaw: normalizedFolder ? `${normalizedFolder}/${currentPath}` : currentPath,
                             mtime: 0,
                             size: 0,
                             isFolder: true
