@@ -36,7 +36,7 @@ export class CloudStorageClientFactory {
         const envInfo = PlatformDetector.getEnvironmentInfo();
         
         logger.debug('CloudStorageClientFactory', `检测到云存储提供商: ${provider}, endpoint: ${settings.s3Endpoint}`);
-        logger.debug('CloudStorageClientFactory', '环境信息:', envInfo);
+        logger.debug('CloudStorageClientFactory', '环境信息', { platform: envInfo.platform, isAndroid: envInfo.isAndroid });
         
         switch (provider) {
             case 'aliyun':

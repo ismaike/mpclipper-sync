@@ -8,6 +8,7 @@ import { logger } from '../Logger';
 export class MobileCompatibleAwsS3Client extends BaseAwsS3Client implements ICloudStorageClient {
     private client: S3Client | null = null;
     private isInitialized: boolean = false;
+    private readonly envInfo = PlatformDetector.getEnvironmentInfo();
 
     constructor(settings: DocumentSyncerSettings) {
         super(settings);
@@ -113,8 +114,7 @@ export class MobileCompatibleAwsS3Client extends BaseAwsS3Client implements IClo
     }
 
     protected async pageDelay(pageCount: number): Promise<void> {
-        const envInfo = PlatformDetector.getEnvironmentInfo();
-        if (envInfo.isMobile) {
+        if (this.envInfo.isMobile) {
             await new Promise(resolve => setTimeout(resolve, 200));
         } else if (pageCount % 10 === 0) {
             await new Promise(resolve => setTimeout(resolve, 100));

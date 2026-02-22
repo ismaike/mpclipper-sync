@@ -20,10 +20,7 @@ export abstract class BaseAwsS3Client {
         if (!value) {
             return '';
         }
-        if (typeof value === 'string') {
-            return value.trim();
-        }
-        return String(value).trim();
+        return value.trim();
     }
 
     protected validateKeyFormat(key: string, keyName: string): boolean {
