@@ -26,7 +26,7 @@ import { logger } from '../Logger';
  * - 0: 无变化或受保护路径
  */
 
-export interface DiffCalculatorOptions {
+interface DiffCalculatorOptions {
     /** 冲突处理策略 */
     conflictAction: ConflictAction;
     /** 受保护的路径列表（不同步） */

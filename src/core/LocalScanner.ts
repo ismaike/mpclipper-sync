@@ -10,7 +10,7 @@ import { logger } from '../Logger';
 /**
  * 本地扫描选项
  */
-export interface LocalScanOptions {
+interface LocalScanOptions {
     /** 是否按日期分组（影响 key 的计算方式） */
     groupByDate: boolean;
 }

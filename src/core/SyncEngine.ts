@@ -21,7 +21,7 @@ import {
 /**
  * 同步引擎配置
  */
-export interface SyncEngineOptions {
+interface SyncEngineOptions {
     /** 冲突处理策略 */
     conflictAction?: ConflictAction;
     /** 并发下载数量 */
