@@ -1,14 +1,7 @@
+import { ConflictAction } from './core/types';
+
 // 存储类型
 export type StorageType = 's3' | 'minio' | 'aliyun' | 'tencent';
-
-// 冲突处理策略
-export type ConflictAction = 
-    /** 保留更新时间较新的版本 */
-    | 'keep_newer'
-    /** 始终保留远端版本 */
-    | 'keep_remote'
-    /** 跳过冲突文件 */
-    | 'skip';
 
 // 插件设置接口
 export interface DocumentSyncerSettings {
