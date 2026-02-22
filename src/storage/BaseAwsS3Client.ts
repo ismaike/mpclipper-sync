@@ -222,7 +222,7 @@ export abstract class BaseAwsS3Client {
             return null;
         } catch (error) {
             logger.warn('BaseAwsS3Client', `下载 AWS S3 文件 ${key} 失败:`, error);
-            this.handleS3Error(error, `下载文件失败: ${key}`);
+            // 不在此处显示 Notice，避免重试时重复弹窗。失败汇总由 SyncEngine 统一通知用户。
             throw error;
         }
     }

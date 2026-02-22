@@ -186,7 +186,7 @@ export class SyncEngine {
             if (this.isAborted) return this.abortedResult(startTime);
 
             // 7. 保存新快照（排除下载失败的文件，确保下次同步会重试）
-            const syncEndTime = Math.floor(Date.now() / 1000); // Unix秒，与Entity.mtime单位一致
+            const syncEndTime = Date.now(); // 毫秒，DiffCalculator.setLastSyncTimestamp() 内部会转换为秒
             const failedKeys = new Set(execResult.failed.map(f => f.key));
             const successfulRemoteEntities = failedKeys.size > 0
                 ? remoteEntities.filter(e => !failedKeys.has(e.key))

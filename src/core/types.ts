@@ -141,8 +141,10 @@ export interface ExecutionProgress {
 export interface ExecutionResult {
     /** 成功的文件列表 */
     success: string[];
-    /** 失败的文件列表（含错误信息） */
+    /** 失败的文件列表（含错误信息）—— 仅包含文件下载失败，不含目录 */
     failed: Array<{ key: string; error: string }>;
+    /** 失败的目录列表（目录创建失败，通常非致命） */
+    failedFolders: Array<{ key: string; error: string }>;
     /** 跳过的文件列表 */
     skipped: string[];
     /** 本次下载的总字节数 */

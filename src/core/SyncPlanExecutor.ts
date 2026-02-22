@@ -159,6 +159,7 @@ export class SyncPlanExecutor {
         const result: ExecutionResult = {
             success: [],
             failed: [],
+            failedFolders: [],
             skipped: [],
             bytesDownloaded: 0
         };
@@ -180,7 +181,7 @@ export class SyncPlanExecutor {
             } catch (error) {
                 // 目录创建失败通常不是致命错误
                 logger.warn('SyncPlanExecutor', `创建目录失败: ${task.key}`, error);
-                result.failed.push({ key: task.key, error: `创建目录失败: ${(error as Error).message}` });
+                result.failedFolders.push({ key: task.key, error: `创建目录失败: ${(error as Error).message}` });
             }
         }
 

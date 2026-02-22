@@ -130,8 +130,8 @@ export class AliyunOSSClient implements ICloudStorageClient {
             return null;
         } catch (error) {
             logger.warn('AliyunOSSClient', `下载阿里云 OSS 文件 ${key} 失败:`, error);
-            new Notice(`下载文件失败: ${(error as Error).message}`);
-            return null;
+            // 不在此处显示 Notice，避免重试时重复弹窗。失败汇总由 SyncEngine 统一通知用户。
+            throw error;
         }
     }
 

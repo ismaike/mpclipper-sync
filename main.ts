@@ -11,6 +11,7 @@ export default class DocumentSyncerPlugin extends Plugin {
     private autoSyncIntervalId: number | null = null;
     private isSyncing: boolean = false; // 同步状态标志
     private saveSettingsTimer: ReturnType<typeof setTimeout> | null = null; // 防抖定时器
+    private pendingEngineReset: boolean = false; // 同步中收到设置变更，延迟重置引擎
 
     async onload() {
         await this.loadSettings();
@@ -83,6 +84,8 @@ export default class DocumentSyncerPlugin extends Plugin {
         this.saveSettingsTimer = setTimeout(() => {
             if (!this.isSyncing) {
                 this.syncEngine = null; // 设置变更后重置引擎，下次同步重新初始化
+            } else {
+                this.pendingEngineReset = true; // 同步中，延迟到同步完成后重置
             }
             this.saveSettingsTimer = null;
         }, 500);
@@ -143,6 +146,11 @@ export default class DocumentSyncerPlugin extends Plugin {
         } finally {
             // 无论同步成功还是失败，都重置同步状态
             this.isSyncing = false;
+            // 若同步期间收到设置变更，现在安全地重置引擎
+            if (this.pendingEngineReset) {
+                this.syncEngine = null;
+                this.pendingEngineReset = false;
+            }
         }
     }
 
