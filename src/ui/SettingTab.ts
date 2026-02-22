@@ -400,6 +400,47 @@ export class MainSettingTab extends PluginSettingTab {
     }
 
     /**
+     * 验证导入的配置数据
+     * @param data 解析后的配置对象
+     * @returns 错误信息字符串，或 null 表示验证通过
+     */
+    private validateImportedSettings(data: unknown): string | null {
+        if (typeof data !== 'object' || data === null) {
+            return '配置必须是一个对象';
+        }
+        const obj = data as Record<string, unknown>;
+
+        const validStorageTypes = ['s3', 'aliyun', 'tencent', 'minio'];
+        if ('storageType' in obj && !validStorageTypes.includes(obj.storageType as string)) {
+            return `storageType 无效，必须是: ${validStorageTypes.join(', ')}`;
+        }
+
+        const validConflictActions = ['keep_newer', 'keep_remote', 'skip'];
+        if ('conflictAction' in obj && !validConflictActions.includes(obj.conflictAction as string)) {
+            return `conflictAction 无效，必须是: ${validConflictActions.join(', ')}`;
+        }
+
+        const numericFields = ['autoSyncInterval', 'concurrentDownloads'];
+        for (const field of numericFields) {
+            if (field in obj) {
+                const val = obj[field];
+                if (typeof val !== 'number' || val <= 0 || !isFinite(val)) {
+                    return `${field} 必须是一个正数`;
+                }
+            }
+        }
+
+        const stringFields = ['s3BucketName', 's3Endpoint', 's3Region', 's3AccessKey', 's3AccessSecret', 'syncFolder', 's3FilePath'];
+        for (const field of stringFields) {
+            if (field in obj && typeof obj[field] !== 'string') {
+                return `${field} 必须是字符串类型`;
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * 从剪贴板导入配置
      */
     async onImport() {
@@ -415,6 +456,11 @@ export class MainSettingTab extends PluginSettingTab {
     private async applyImport(jsonString: string) {
         try {
             const importedSettings = JSON.parse(jsonString);
+            const validationError = this.validateImportedSettings(importedSettings);
+            if (validationError) {
+                new Notice(`❌ 配置验证失败：${validationError}`);
+                return;
+            }
             const currentSettings = this.plugin.settings;
             
             // 智能合并
