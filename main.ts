@@ -52,6 +52,10 @@ export default class DocumentSyncerPlugin extends Plugin {
 
     onunload() {
         this.stopAutoSync();
+        if (this.syncEngine) {
+            this.syncEngine.abort();
+            this.syncEngine = null;
+        }
     }
 
     async loadSettings() {
@@ -85,6 +89,16 @@ export default class DocumentSyncerPlugin extends Plugin {
 
     async saveSettings() {
         await this.saveData(this.settings);
+        if (!this.isSyncing) {
+            this.syncEngine = null; // 设置变更后重置引擎，下次同步重新初始化
+        }
+    }
+
+    private getOrCreateSyncEngine(): SyncEngine {
+        if (!this.syncEngine) {
+            this.syncEngine = new SyncEngine(this.settings, this.app.vault);
+        }
+        return this.syncEngine;
     }
 
     async syncDocuments(): Promise<boolean> {
@@ -98,11 +112,11 @@ export default class DocumentSyncerPlugin extends Plugin {
             // 设置同步状态为正在同步
             this.isSyncing = true;
             
-            // 创建新的同步引擎实例（使用最新设置）
-            this.syncEngine = new SyncEngine(this.settings, this.app.vault);
+            // 获取同步引擎（如未初始化则创建）
+            const engine = this.getOrCreateSyncEngine();
             
             // 执行同步
-            const result = await this.syncEngine.sync();
+            const result = await engine.sync();
             
             // 更新同步统计信息
             if (result.success && result.stats) {
@@ -149,12 +163,12 @@ export default class DocumentSyncerPlugin extends Plugin {
     }
 
     public async resetSyncState(): Promise<void> {
-        const engine = this.syncEngine ?? new SyncEngine(this.settings, this.app.vault);
+        const engine = this.getOrCreateSyncEngine();
         await engine.resetSyncState();
     }
 
     public async getSnapshotInfo(): Promise<{ timestamp: number; entityCount: number } | null> {
-        const engine = this.syncEngine ?? new SyncEngine(this.settings, this.app.vault);
+        const engine = this.getOrCreateSyncEngine();
         return await engine.getSnapshotInfo();
     }
 
