@@ -9,6 +9,7 @@ import { S3ApiClient } from '../storage';
 import { DocumentSyncerSettings } from '../types';
 import { ImportConfigModal } from './ImportConfigModal';
 import { ResetSyncTimestampModal } from './ResetSyncTimestampModal';
+import { logger } from '../Logger';
 
 export class MainSettingTab extends PluginSettingTab {
     plugin: DocumentSyncerPlugin;
@@ -76,6 +77,22 @@ export class MainSettingTab extends PluginSettingTab {
                 .setButtonText('从剪贴板导入')
                 .onClick(() => this.onImport())
                 .setWarning());
+
+        new Setting(containerEl)
+            .setName('调试模式')
+            .setDesc('启用后在控制台输出详细日志，用于排查同步问题。开启后请在开发者控制台查看日志。')
+            .addToggle(toggle => toggle
+                .setValue(this.plugin.settings.debugMode || false)
+                .onChange(async (value) => {
+                    this.plugin.settings.debugMode = value;
+                    logger.setDebugEnabled(value);
+                    await this.plugin.saveSettings();
+                    if (value) {
+                        new Notice('调试模式已启用，请打开开发者控制台（Ctrl/Cmd+Shift+I）查看日志');
+                    } else {
+                        new Notice('调试模式已关闭');
+                    }
+                }));
 
         containerEl.createEl('h3', { text: 'S3 对象存储设置' });
         

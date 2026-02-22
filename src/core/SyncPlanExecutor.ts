@@ -5,6 +5,7 @@
 
 import { Vault, TFile, TFolder } from 'obsidian';
 import { ICloudStorageClient } from '../storage';
+import { logger } from '../Logger';
 import { 
     MixedEntity, 
     SyncPlanItem, 
@@ -82,27 +83,36 @@ export class SyncPlanExecutor {
         const plan: SyncPlanItem[] = [];
         const foldersToCreate = new Set<string>();
 
+        logger.debug('SyncPlanExecutor', '开始生成执行计划', {
+            totalEntities: entities.length
+        });
+
         for (const entity of entities) {
-            // 跳过不需要执行的实体
             if (entity.decision === 'skip' || entity.decision === 'conflict_keep_local') {
                 continue;
             }
 
-            // 需要下载的情况
             if (entity.decision === 'pull' || entity.decision === 'conflict_keep_remote') {
                 if (entity.remote?.isFolder) {
-                    // 目录：标记需要创建
                     foldersToCreate.add(entity.key);
+                    logger.debug('SyncPlanExecutor', '添加目录创建任务', {
+                        key: entity.key,
+                        decision: entity.decision
+                    });
                 } else {
-                    // 文件：添加下载任务
                     plan.push({
                         key: entity.key,
                         action: 'download',
                         entity,
-                        priority: 2 // 文件优先级低于目录
+                        priority: 2
+                    });
+                    logger.debug('SyncPlanExecutor', '添加文件下载任务', {
+                        key: entity.key,
+                        keyRaw: entity.remote?.keyRaw,
+                        decision: entity.decision,
+                        branch: entity.decisionBranch
                     });
 
-                    // 确保父目录存在
                     const parentPath = this.getParentPath(entity.key);
                     if (parentPath) {
                         foldersToCreate.add(parentPath);
@@ -111,20 +121,28 @@ export class SyncPlanExecutor {
             }
         }
 
-        // 添加目录创建任务
         for (const folderPath of foldersToCreate) {
             plan.push({
                 key: folderPath,
                 action: 'create_folder',
                 entity: { key: folderPath },
-                priority: 1 // 目录优先级最高
+                priority: 1
             });
         }
 
-        // 按优先级排序
         plan.sort((a, b) => a.priority - b.priority);
 
-        console.log(`[SyncPlanExecutor] 生成计划: ${plan.filter(p => p.action === 'create_folder').length} 个目录, ${plan.filter(p => p.action === 'download').length} 个文件`);
+        const folderCount = plan.filter(p => p.action === 'create_folder').length;
+        const downloadCount = plan.filter(p => p.action === 'download').length;
+        
+        console.log(`[SyncPlanExecutor] 生成计划: ${folderCount} 个目录, ${downloadCount} 个文件`);
+        logger.debug('SyncPlanExecutor', '执行计划生成完成', {
+            totalTasks: plan.length,
+            folders: folderCount,
+            downloads: downloadCount,
+            downloadKeys: plan.filter(p => p.action === 'download').map(p => p.key)
+        });
+
         return plan;
     }
 

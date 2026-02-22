@@ -8,6 +8,7 @@
 
 import { Vault } from 'obsidian';
 import { Entity, SyncSnapshot, SNAPSHOT_VERSION } from './types';
+import { logger } from '../Logger';
 
 /** 快照文件路径（相对于 vault 根目录） */
 const SNAPSHOT_PATH = '.obsidian/plugins/mpclipper-sync/snapshot.json';
@@ -25,9 +26,9 @@ export class SnapshotManager {
      */
     async loadPrevSnapshot(): Promise<SyncSnapshot | null> {
         try {
-            // 使用 adapter API 直接读取文件
             const exists = await this.vault.adapter.exists(SNAPSHOT_PATH);
             if (!exists) {
+                logger.debug('SnapshotManager', '快照文件不存在，将进行全量同步');
                 console.log('[SnapshotManager] 快照文件不存在，将进行全量同步');
                 return null;
             }
@@ -35,13 +36,23 @@ export class SnapshotManager {
             const content = await this.vault.adapter.read(SNAPSHOT_PATH);
             const snapshot = JSON.parse(content) as SyncSnapshot;
 
-            // 验证快照版本
             if (snapshot.version !== SNAPSHOT_VERSION) {
+                logger.debug('SnapshotManager', '快照版本不匹配', {
+                    expected: SNAPSHOT_VERSION,
+                    actual: snapshot.version
+                });
                 console.warn(`[SnapshotManager] 快照版本不匹配（当前: ${SNAPSHOT_VERSION}, 文件: ${snapshot.version}），将进行全量同步`);
                 return null;
             }
 
-            // 快照加载成功，不打印详细日志
+            const entityCount = Object.keys(snapshot.entities).length;
+            logger.debug('SnapshotManager', '快照加载成功', {
+                version: snapshot.version,
+                timestamp: snapshot.timestamp,
+                timestampReadable: new Date(snapshot.timestamp).toISOString(),
+                entityCount
+            });
+
             return snapshot;
         } catch (error) {
             console.warn('[SnapshotManager] 加载快照失败:', error);

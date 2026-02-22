@@ -89,6 +89,9 @@ export interface DocumentSyncerSettings {
         totalFilesDownloaded: number;
         totalBytesDownloaded: number;
     };
+
+    // 调试模式
+    debugMode: boolean; // 是否启用调试日志
 }
 
 /** 
@@ -131,7 +134,10 @@ export const DEFAULT_SETTINGS: DocumentSyncerSettings = {
         averageSyncDuration: 0,
         totalFilesDownloaded: 0,
         totalBytesDownloaded: 0
-    }
+    },
+
+    // 调试模式
+    debugMode: false
 };
 
 // 文档接口

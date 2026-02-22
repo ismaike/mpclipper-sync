@@ -5,6 +5,7 @@
 
 import { Vault, TFolder } from 'obsidian';
 import { Entity } from './types';
+import { logger } from '../Logger';
 
 /**
  * 本地扫描选项
@@ -30,10 +31,13 @@ export class LocalScanner {
     async scanLocalFiles(syncFolder: string, options?: LocalScanOptions): Promise<Entity[]> {
         const groupByDate = options?.groupByDate ?? true;
 
-        // 规范化路径（空字符串表示 vault 根目录）
+        logger.debug('LocalScanner', '开始扫描本地文件', {
+            syncFolder: syncFolder || '(root)',
+            groupByDate
+        });
+
         const normalizedFolder = syncFolder ? syncFolder.replace(/\/$/, '') : '';
 
-        // 如果指定了同步文件夹，检查是否存在
         if (normalizedFolder) {
             const folder = this.vault.getAbstractFileByPath(normalizedFolder);
             if (!(folder instanceof TFolder)) {
@@ -42,48 +46,41 @@ export class LocalScanner {
             }
         }
 
-        // 获取所有文件
         const allFiles = this.vault.getFiles();
-        
-        // 用于去重同名文件（当 groupByDate=false 时）
         const entityMap = new Map<string, Entity>();
+        let skippedNonMd = 0;
+        let skippedOutsideFolder = 0;
         
-        // 筛选 Markdown 文件
         for (const file of allFiles) {
-            // 如果指定了同步文件夹，检查文件是否在该文件夹下
             if (normalizedFolder) {
                 if (!file.path.startsWith(normalizedFolder + '/')) {
+                    skippedOutsideFolder++;
                     continue;
                 }
             } else {
-                // 没有指定同步文件夹时，跳过 .obsidian 等隐藏目录
                 if (file.path.startsWith('.')) {
                     continue;
                 }
             }
 
-            // 只处理 Markdown 文件
             if (!file.path.endsWith('.md')) {
+                skippedNonMd++;
                 continue;
             }
 
             try {
-                // 获取文件元数据
                 const stat = await this.vault.adapter.stat(file.path);
                 if (!stat) {
                     continue;
                 }
 
-                // 计算相对路径（去除同步文件夹前缀）
                 let relativePath = file.path;
                 if (normalizedFolder && relativePath.startsWith(normalizedFolder + '/')) {
                     relativePath = relativePath.substring(normalizedFolder.length + 1);
                 }
 
-                // 计算 key（用于匹配远端文件）
                 let key = relativePath;
                 if (!groupByDate) {
-                    // 如果不按日期分组，key 只保留文件名
                     const pathSegments = relativePath.split('/');
                     key = pathSegments.pop() || '';
                 }
@@ -93,16 +90,21 @@ export class LocalScanner {
                 const entity: Entity = {
                     key: key,
                     keyRaw: file.path,
-                    mtime: Math.floor(stat.mtime / 1000), // 转换为秒级时间戳
+                    mtime: Math.floor(stat.mtime / 1000),
                     size: stat.size,
                     isFolder: false
                 };
 
-                // 处理重复文件名（当 groupByDate=false 时可能出现）
                 const existing = entityMap.get(key);
                 if (existing) {
-                    // 保留修改时间最新的版本
                     if (entity.mtime > existing.mtime) {
+                        logger.debug('LocalScanner', '重复key保留较新版本', {
+                            key,
+                            oldPath: existing.keyRaw,
+                            newPath: entity.keyRaw,
+                            oldMtime: existing.mtime,
+                            newMtime: entity.mtime
+                        });
                         entityMap.set(key, entity);
                     }
                 } else {
@@ -113,10 +115,8 @@ export class LocalScanner {
             }
         }
 
-        // 转换为数组
         const fileEntities = Array.from(entityMap.values());
 
-        // 扫描目录（仅当 groupByDate=true 时才需要）
         if (groupByDate) {
             const scannedFolders = new Set<string>();
             const folderEntities: Entity[] = [];
@@ -139,7 +139,15 @@ export class LocalScanner {
             }
             fileEntities.push(...folderEntities);
         }
-        // 扫描完成，不打印详细日志
+
+        logger.debug('LocalScanner', '本地文件扫描完成', {
+            totalFiles: allFiles.length,
+            mdFiles: fileEntities.filter(e => !e.isFolder).length,
+            folders: fileEntities.filter(e => e.isFolder).length,
+            skippedOutsideFolder,
+            skippedNonMd,
+            sampleKeys: fileEntities.slice(0, 5).map(e => e.key)
+        });
 
         return fileEntities;
     }

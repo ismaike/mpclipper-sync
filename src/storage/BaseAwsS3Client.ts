@@ -5,6 +5,7 @@ import {
 } from "@aws-sdk/client-s3";
 import { DocumentSyncerSettings, S3Object } from '../types';
 import { Notice } from 'obsidian';
+import { logger } from '../Logger';
 
 export abstract class BaseAwsS3Client {
     protected settings: DocumentSyncerSettings;
@@ -127,6 +128,12 @@ export abstract class BaseAwsS3Client {
 
             const client = await this.getClient();
 
+            logger.debug('S3', '开始列举文件', {
+                bucket: this.settings.s3BucketName,
+                prefix: this.settings.s3FilePath || '(empty)',
+                pageSize: PAGE_SIZE
+            });
+
             while (true) {
                 const params: ListObjectsV2CommandInput = {
                     Bucket: this.settings.s3BucketName,
@@ -135,12 +142,25 @@ export abstract class BaseAwsS3Client {
                     ...(continuationToken && { ContinuationToken: continuationToken })
                 };
 
+                logger.debug('S3', `列举请求 #${pageCount + 1}`, {
+                    prefix: params.Prefix,
+                    maxKeys: params.MaxKeys,
+                    hasContinuationToken: !!continuationToken
+                });
+
                 const response = await client.send(new ListObjectsV2Command(params));
                 const objects = response.Contents || [];
+
+                logger.debug('S3', `列举响应 #${pageCount + 1}`, {
+                    returnedCount: objects.length,
+                    isTruncated: response.IsTruncated,
+                    hasNextToken: !!response.NextContinuationToken
+                });
 
                 for (const obj of objects) {
                     if (obj.Key && obj.LastModified && obj.Size !== undefined && obj.Size !== null) {
                         if (!obj.Key.endsWith('.md')) {
+                            logger.debug('S3', '跳过非md文件', { key: obj.Key });
                             continue;
                         }
 
@@ -160,8 +180,8 @@ export abstract class BaseAwsS3Client {
                 }
 
                 continuationToken = response.NextContinuationToken;
-                // Guard against endpoints that return IsTruncated=true but omit NextContinuationToken
                 if (!continuationToken) {
+                    logger.debug('S3', 'IsTruncated=true 但无 NextContinuationToken，终止');
                     break;
                 }
                 await this.pageDelay(pageCount);
@@ -169,6 +189,14 @@ export abstract class BaseAwsS3Client {
 
             s3Objects.sort((a, b) => a.lastModified.getTime() - b.lastModified.getTime());
             console.log(`[S3] 获取文件列表完成，共处理 ${pageCount} 页，找到 ${s3Objects.length} 个Markdown文件`);
+            
+            logger.debug('S3', '列举完成', {
+                totalPages: pageCount,
+                totalFiles: s3Objects.length,
+                firstFile: s3Objects[0]?.key,
+                lastFile: s3Objects[s3Objects.length - 1]?.key
+            });
+            
             return s3Objects;
         } catch (error) {
             console.error('获取 AWS S3 文件列表失败:', error);

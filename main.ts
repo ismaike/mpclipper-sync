@@ -2,6 +2,7 @@ import { Notice, Plugin } from 'obsidian';
 import { MainSettingTab } from './src/ui';
 import { SyncEngine } from './src/core/SyncEngine';
 import { DEFAULT_SETTINGS, DocumentSyncerSettings } from './src/types';
+import { logger } from './src/Logger';
 
 export default class DocumentSyncerPlugin extends Plugin {
     settings: DocumentSyncerSettings;
@@ -11,6 +12,8 @@ export default class DocumentSyncerPlugin extends Plugin {
 
     async onload() {
         await this.loadSettings();
+
+        logger.setDebugEnabled(this.settings.debugMode || false);
 
         // 同步引擎将在需要时初始化（延迟初始化）
 

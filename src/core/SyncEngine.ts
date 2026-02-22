@@ -10,6 +10,7 @@ import { SnapshotManager } from './SnapshotManager';
 import { LocalScanner } from './LocalScanner';
 import { DiffCalculator } from './DiffCalculator';
 import { SyncPlanExecutor } from './SyncPlanExecutor';
+import { logger } from '../Logger';
 import { 
     Entity, 
     SyncResult, 
@@ -240,8 +241,13 @@ export class SyncEngine {
     private convertS3ObjectsToEntities(s3Objects: S3Object[]): Entity[] {
         const entityMap = new Map<string, Entity>();
 
+        logger.debug('SyncEngine', '开始转换S3对象到Entity', {
+            inputCount: s3Objects.length,
+            s3FilePath: this.settings.s3FilePath,
+            groupByDate: this.settings.groupByDate
+        });
+
         for (const obj of s3Objects) {
-            // 计算相对路径
             let relativePath = obj.key;
             if (this.settings.s3FilePath && relativePath.startsWith(this.settings.s3FilePath)) {
                 relativePath = relativePath.substring(this.settings.s3FilePath.length);
@@ -250,7 +256,6 @@ export class SyncEngine {
                 relativePath = relativePath.substring(1);
             }
 
-            // 如果关闭了"按日期分组"，则只保留文件名
             if (!this.settings.groupByDate) {
                 const pathSegments = relativePath.split('/');
                 relativePath = pathSegments.pop() || '';
@@ -267,19 +272,31 @@ export class SyncEngine {
                 isFolder: false
             };
 
-            // 处理重复文件名：保留最新的版本
             const existing = entityMap.get(relativePath);
             if (existing) {
                 if (entity.mtime > existing.mtime) {
+                    logger.debug('SyncEngine', '重复key保留较新版本', {
+                        key: relativePath,
+                        oldMtime: existing.mtime,
+                        newMtime: entity.mtime,
+                        oldKeyRaw: existing.keyRaw,
+                        newKeyRaw: entity.keyRaw
+                    });
                     entityMap.set(relativePath, entity);
                 }
-                // 跳过较旧版本，不打印日志
             } else {
                 entityMap.set(relativePath, entity);
             }
         }
 
-        return Array.from(entityMap.values());
+        const result = Array.from(entityMap.values());
+        logger.debug('SyncEngine', 'S3对象转换完成', {
+            inputCount: s3Objects.length,
+            outputCount: result.length,
+            deduplicated: s3Objects.length - result.length
+        });
+
+        return result;
     }
 
     /**

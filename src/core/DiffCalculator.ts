@@ -11,6 +11,7 @@ import {
     ChangeType, 
     ConflictAction 
 } from './types';
+import { logger } from '../Logger';
 
 /**
  * 决策分支编号说明：
@@ -180,101 +181,140 @@ export class DiffCalculator {
     private calculateSingleDecision(entity: MixedEntity): void {
         const { local, remote, prevSync } = entity;
 
-        // 检查是否为受保护路径
         if (this.isProtectedPath(entity.key)) {
             entity.decision = 'skip';
             entity.decisionBranch = 0;
             entity.change = 'unchanged';
+            logger.debug('DiffCalculator', `决策: ${entity.key}`, {
+                branch: 0,
+                decision: 'skip',
+                change: 'protected_path'
+            });
             return;
         }
 
-        // 核心规则：本地已存在同名文件 -> 直接跳过，不覆盖
         if (local) {
-            // 本地文件已存在
             if (remote && prevSync) {
-                // 远端有，历史有 -> 检查是否有变化
                 const remoteChanged = !this.entityEquals(remote, prevSync);
                 const localChanged = !this.entityEquals(local, prevSync);
 
                 if (remoteChanged && localChanged) {
-                    // Branch 24: 双方都修改了（冲突）
                     entity.change = 'both_modified';
                     entity.decisionBranch = 24;
                     entity.decision = this.resolveConflict(entity);
                 } else if (remoteChanged) {
-                    // Branch 9: 远端修改，本地未变
-                    // 但由于"本地已有不覆盖"原则，仍然跳过
                     entity.decision = 'skip';
                     entity.decisionBranch = 9;
                     entity.change = 'remote_modified';
                 } else if (localChanged) {
-                    // Branch 15: 本地修改，远端未变
                     entity.decision = 'skip';
                     entity.decisionBranch = 15;
                     entity.change = 'local_modified';
                 } else {
-                    // 无变化
                     entity.decision = 'skip';
                     entity.decisionBranch = 0;
                     entity.change = 'unchanged';
                 }
+
+                logger.debug('DiffCalculator', `决策: ${entity.key}`, {
+                    branch: entity.decisionBranch,
+                    decision: entity.decision,
+                    change: entity.change,
+                    remoteChanged,
+                    localChanged,
+                    remoteMtime: remote.mtime,
+                    localMtime: local.mtime,
+                    prevSyncMtime: prevSync.mtime,
+                    remoteEtag: remote.etag,
+                    prevSyncEtag: prevSync.etag
+                });
             } else if (remote && !prevSync) {
-                // Branch 31: 远端新建，但本地已有同名文件
                 entity.decision = 'skip';
                 entity.decisionBranch = 31;
                 entity.change = 'local_exists';
+                logger.debug('DiffCalculator', `决策: ${entity.key}`, {
+                    branch: 31,
+                    decision: 'skip',
+                    change: 'local_exists',
+                    hasLocal: true,
+                    hasRemote: true,
+                    hasPrevSync: false
+                });
             } else {
-                // 本地有，远端无（或其他情况）
                 entity.decision = 'skip';
                 entity.decisionBranch = 0;
                 entity.change = 'unchanged';
+                logger.debug('DiffCalculator', `决策: ${entity.key}`, {
+                    branch: 0,
+                    decision: 'skip',
+                    change: 'local_only'
+                });
             }
             return;
         }
 
-        // 本地不存在的情况
         if (remote) {
             if (!prevSync) {
-                // 远端有，历史无，本地无
-                // 检查文件是否在上次同步之前就存在（通过 mtime 判断）
                 if (this.lastSyncTimestamp > 0 && remote.mtime < this.lastSyncTimestamp) {
-                    // Branch 37: 文件在上次同步之前就存在，但本地没有
-                    // 说明用户之前就没有同步这个文件，或者已经删除了
-                    // 跳过，不下载
                     entity.decision = 'skip';
                     entity.decisionBranch = 37;
                     entity.change = 'local_removed';
+                    logger.debug('DiffCalculator', `决策: ${entity.key}`, {
+                        branch: 37,
+                        decision: 'skip',
+                        change: 'local_removed',
+                        reason: '文件早于上次同步但本地不存在',
+                        remoteMtime: remote.mtime,
+                        remoteMtimeReadable: new Date(remote.mtime * 1000).toISOString(),
+                        lastSyncTimestamp: this.lastSyncTimestamp,
+                        lastSyncReadable: new Date(this.lastSyncTimestamp * 1000).toISOString()
+                    });
                 } else {
-                    // Branch 3: 远端新建（在上次同步之后创建的新文件）-> 下载
                     entity.decision = 'pull';
                     entity.decisionBranch = 3;
                     entity.change = 'remote_created';
+                    logger.debug('DiffCalculator', `决策: ${entity.key}`, {
+                        branch: 3,
+                        decision: 'pull',
+                        change: 'remote_created',
+                        remoteMtime: remote.mtime,
+                        lastSyncTimestamp: this.lastSyncTimestamp
+                    });
                 }
             } else {
-                // Branch 36: 远端有，历史有，本地无
-                // 说明这个文件曾经同步过，但用户把它移走/删除了
-                // 尊重用户的操作，不再重复下载
                 entity.decision = 'skip';
                 entity.decisionBranch = 36;
                 entity.change = 'local_removed';
+                logger.debug('DiffCalculator', `决策: ${entity.key}`, {
+                    branch: 36,
+                    decision: 'skip',
+                    change: 'local_removed',
+                    reason: '曾经同步过但用户已删除'
+                });
             }
             return;
         }
 
-        // 远端不存在
         if (!remote && prevSync) {
-            // Branch 33: 远端删除（历史有，现在没有）
-            // 按照"仅拉取"模式，不删除本地
             entity.decision = 'skip';
             entity.decisionBranch = 33;
             entity.change = 'remote_deleted';
+            logger.debug('DiffCalculator', `决策: ${entity.key}`, {
+                branch: 33,
+                decision: 'skip',
+                change: 'remote_deleted'
+            });
             return;
         }
 
-        // 其他情况：无变化
         entity.decision = 'skip';
         entity.decisionBranch = 0;
         entity.change = 'unchanged';
+        logger.debug('DiffCalculator', `决策: ${entity.key}`, {
+            branch: 0,
+            decision: 'skip',
+            change: 'unknown'
+        });
     }
 
     /**
