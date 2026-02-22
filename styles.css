@@ -29,17 +29,6 @@
   width: 100%;
 }
 
-/* 设置页面样式 */
-.mpclipper-sync-settings .setting-item {
-  border-bottom: 1px solid var(--background-modifier-border);
-  padding-top: 15px;
-  padding-bottom: 15px;
-}
-
-.mpclipper-sync-settings .setting-item:last-child {
-  border-bottom: none;
-}
-
 .mpclipper-import-modal .modal-content {
   padding: 20px;
 }
@@ -67,13 +56,13 @@
   margin-top: 20px;
   border: 1px solid var(--background-modifier-border);
   box-shadow: 0 2px 8px rgba(0,0,0,0.1);
-  transition: transform 0.2s ease-in-out, box-shadow 0.2s ease-in-out;
+  transition: box-shadow 0.2s ease-in-out, border-color 0.2s ease-in-out;
   cursor: pointer;
 }
 
 .mp-support-banner-container:hover {
-  transform: translateY(-3px);
   box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+  border-color: var(--interactive-accent);
 }
 
 .mp-support-banner-image {
@@ -166,4 +155,53 @@
   border-radius: var(--radius-m);
   border: 1px solid var(--background-modifier-border);
   margin-top: 15px;
+}
+
+/* --- 设置分组卡片 --- */
+.settings-group {
+  background-color: var(--background-secondary);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m);
+  padding: 0 16px 8px;
+  margin-bottom: 16px;
+}
+
+.settings-group-title {
+  font-size: 0.8em;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+  padding: 12px 0 4px;
+  margin-bottom: 0;
+}
+
+.settings-group .setting-item {
+  border-bottom: 1px solid var(--background-modifier-border);
+  padding-top: 12px;
+  padding-bottom: 12px;
+}
+
+.settings-group .setting-item:last-child {
+  border-bottom: none;
+}
+
+/* --- 密码显示/隐藏切换按钮 --- */
+.password-toggle-btn {
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 4px 6px;
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  border-radius: var(--radius-s);
+  transition: color 0.15s ease, background-color 0.15s ease;
+  margin-left: 4px;
+  vertical-align: middle;
+}
+
+.password-toggle-btn:hover {
+  color: var(--text-normal);
+  background-color: var(--background-modifier-hover);
 }

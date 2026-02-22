@@ -23,7 +23,7 @@ export class MainSettingTab extends PluginSettingTab {
     display(): void {
         const { containerEl } = this;
         containerEl.empty();
-        containerEl.addClass('mpclipper-settings-container');
+        containerEl.addClass('mpclipper-sync-settings');
 
         // --- Plugin Header ---
         const header = containerEl.createDiv('plugin-header');
@@ -61,25 +61,273 @@ export class MainSettingTab extends PluginSettingTab {
         this.displaySettings(contentContainer);
     }
     
+    private createSettingsGroup(containerEl: HTMLElement, title: string): HTMLElement {
+        const group = containerEl.createDiv({ cls: 'settings-group' });
+        group.createDiv({ cls: 'settings-group-title', text: title });
+        return group;
+    }
+
     displaySettings(containerEl: HTMLElement): void {
         containerEl.empty();
 
-        containerEl.createEl('h2', { text: 'MpClipper Sync 配置' });
-        
-        containerEl.createEl('h3', { text: '高级设置' });
+        // ── 连接配置 ──
+        const connectionGroup = this.createSettingsGroup(containerEl, '连接配置');
 
-        new Setting(containerEl)
-            .setName('备份/恢复配置')
-            .setDesc('通过导出和导入JSON配置，快速备份和恢复您的设置。')
-            .addButton(button => button
-                .setButtonText('备份当前配置')
-                .onClick(() => this.onBackup()))
-            .addButton(button => button
-                .setButtonText('从剪贴板导入')
-                .onClick(() => this.onImport())
-                .setWarning());
+        let regionSetting: Setting | null = null;
 
-        new Setting(containerEl)
+        new Setting(connectionGroup)
+            .setName('存储类型')
+            .setDesc('选择对象存储类型')
+            .addDropdown(dropdown => dropdown
+                .addOption('s3', 'AWS S3/其他S3兼容服务')
+                .addOption('aliyun', '阿里云 OSS')
+                .addOption('tencent', '腾讯云 COS')
+                .addOption('minio', 'MinIO')
+                .setValue(this.plugin.settings.storageType)
+                .onChange(async (value: string) => {
+                    this.plugin.settings.storageType = value as StorageType;
+                    await this.plugin.saveSettings();
+                    if (regionSetting) {
+                        if (value === 'minio') {
+                            regionSetting.settingEl.hide();
+                        } else {
+                            regionSetting.settingEl.show();
+                        }
+                    }
+                }));
+
+        new Setting(connectionGroup)
+            .setName('S3 桶名称')
+            .setDesc('存储文档的 S3 桶名称')
+            .addText(text => text
+                .setPlaceholder('my-documents-bucket')
+                .setValue(this.plugin.settings.s3BucketName)
+                .onChange(async (value) => {
+                    this.plugin.settings.s3BucketName = value;
+                    await this.plugin.saveSettings();
+                }));
+
+        new Setting(connectionGroup)
+            .setName('S3 端点')
+            .setDesc('S3 服务的端点 URL')
+            .addText(text => text
+                .setPlaceholder('https://s3.amazonaws.com')
+                .setValue(this.plugin.settings.s3Endpoint)
+                .onChange(async (value) => {
+                    this.plugin.settings.s3Endpoint = value;
+                    await this.plugin.saveSettings();
+                }));
+
+        regionSetting = new Setting(connectionGroup)
+            .setName('区域')
+            .setDesc('S3 区域（如 us-east-1）')
+            .addText(text => text
+                .setPlaceholder('us-east-1')
+                .setValue(this.plugin.settings.s3Region)
+                .onChange(async (value) => {
+                    this.plugin.settings.s3Region = value;
+                    await this.plugin.saveSettings();
+                }));
+
+        if (this.plugin.settings.storageType === 'minio') {
+            regionSetting.settingEl.hide();
+        }
+
+        new Setting(connectionGroup)
+            .setName('访问密钥 ID')
+            .setDesc('S3 访问密钥 ID')
+            .addText(text => text
+                .setPlaceholder('AKIAIOSFODNN7EXAMPLE')
+                .setValue(this.plugin.settings.s3AccessKey)
+                .onChange(async (value) => {
+                    this.plugin.settings.s3AccessKey = value;
+                    await this.plugin.saveSettings();
+                }));
+
+        new Setting(connectionGroup)
+            .setName('访问密钥密文')
+            .setDesc('S3 访问密钥密文')
+            .addText(text => {
+                const textEl = text.inputEl as HTMLInputElement;
+                textEl.type = 'password';
+
+                const toggleBtn = textEl.parentElement!.createEl('button', {
+                    cls: 'password-toggle-btn',
+                    attr: { 'aria-label': '显示/隐藏密码', type: 'button' },
+                });
+                toggleBtn.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>';
+                toggleBtn.addEventListener('click', () => {
+                    const isPassword = textEl.type === 'password';
+                    textEl.type = isPassword ? 'text' : 'password';
+                    toggleBtn.innerHTML = isPassword
+                        ? '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path><line x1="1" y1="1" x2="23" y2="23"></line></svg>'
+                        : '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>';
+                });
+
+                return text
+                    .setPlaceholder('访问密钥密文')
+                    .setValue(this.plugin.settings.s3AccessSecret)
+                    .onChange(async (value: string) => {
+                        this.plugin.settings.s3AccessSecret = value;
+                        await this.plugin.saveSettings();
+                    });
+            });
+
+        // ── 同步设置 ──
+        const syncGroup = this.createSettingsGroup(containerEl, '同步设置');
+
+        new Setting(syncGroup)
+            .setName('同步文件夹')
+            .setDesc('文档将被同步到的文件夹路径')
+            .addText(text => text
+                .setPlaceholder('文档/同步')
+                .setValue(this.plugin.settings.syncFolder)
+                .onChange(async (value) => {
+                    this.plugin.settings.syncFolder = value;
+                    await this.plugin.saveSettings();
+                }));
+
+        new Setting(syncGroup)
+            .setName('文件路径前缀')
+            .setDesc('要同步的文件路径前缀（可选）')
+            .addText(text => text
+                .setPlaceholder('documents/')
+                .setValue(this.plugin.settings.s3FilePath)
+                .onChange(async (value) => {
+                    this.plugin.settings.s3FilePath = value;
+                    await this.plugin.saveSettings();
+                }));
+
+        new Setting(syncGroup)
+            .setName('按日期分组')
+            .setDesc('开启后，将根据文件在对象存储中的原始路径创建子文件夹。')
+            .addToggle(toggle => toggle
+                .setValue(this.plugin.settings.groupByDate)
+                .onChange(async (value) => {
+                    this.plugin.settings.groupByDate = value;
+                    await this.plugin.saveSettings();
+                }));
+
+        new Setting(syncGroup)
+            .setName('冲突处理策略')
+            .setDesc('当本地和远端文件都有修改时的处理方式')
+            .addDropdown(dropdown => dropdown
+                .addOption('keep_newer', '保留较新版本')
+                .addOption('keep_remote', '始终保留远端版本')
+                .addOption('skip', '跳过冲突文件')
+                .setValue(this.plugin.settings.conflictAction || 'keep_newer')
+                .onChange(async (value: string) => {
+                    this.plugin.settings.conflictAction = value as ConflictAction;
+                    await this.plugin.saveSettings();
+                }));
+
+        // ── 自动同步 ──
+        const autoSyncGroup = this.createSettingsGroup(containerEl, '自动同步');
+
+        new Setting(autoSyncGroup)
+            .setName('自动同步')
+            .setDesc('启用自动同步')
+            .addToggle(toggle => toggle
+                .setValue(this.plugin.settings.autoSync)
+                .onChange(async (value) => {
+                    this.plugin.settings.autoSync = value;
+                    await this.plugin.saveSettings();
+                    if (value) {
+                        this.plugin.startAutoSync();
+                    } else {
+                        this.plugin.stopAutoSync();
+                    }
+                }));
+
+        new Setting(autoSyncGroup)
+            .setName('自动同步间隔')
+            .setDesc('自动同步的间隔时间（分钟）')
+            .addSlider(slider => slider
+                .setLimits(5, 120, 5)
+                .setValue(this.plugin.settings.autoSyncInterval)
+                .setDynamicTooltip()
+                .onChange(async (value) => {
+                    this.plugin.settings.autoSyncInterval = value;
+                    await this.plugin.saveSettings();
+                    if (this.plugin.settings.autoSync) {
+                        this.plugin.restartAutoSync();
+                    }
+                }));
+
+        new Setting(autoSyncGroup)
+            .setName('上次同步')
+            .setDesc('上次成功同步的时间')
+            .addText(text => text
+                .setValue(this.plugin.settings.lastSyncTime || '从未同步')
+                .setDisabled(true))
+            .addButton(button => button
+                .setButtonText('重置')
+                .setTooltip('手动设置同步起始时间')
+                .onClick(() => {
+                    new ResetSyncTimestampModal(this.app, async (newTimestamp) => {
+                        this.plugin.settings.lastSyncTimestamp = newTimestamp;
+                        this.plugin.settings.lastSyncTime = new Date(newTimestamp).toLocaleString();
+                        await this.plugin.saveSettings();
+                        this.display();
+                        new Notice('同步起始时间已成功重置！');
+                    }).open();
+                }));
+
+        if (this.plugin.settings.lastSyncTimestamp > 0) {
+            new Setting(autoSyncGroup)
+                .setName('上次同步时间戳')
+                .setDesc('上次同步的时间戳（毫秒）')
+                .addText(text => text
+                    .setValue(this.plugin.settings.lastSyncTimestamp.toString())
+                    .setDisabled(true));
+        }
+
+        // ── 操作 ──
+        const actionGroup = this.createSettingsGroup(containerEl, '操作');
+
+        new Setting(actionGroup)
+            .setName('测试连接')
+            .setDesc('测试与服务的连接')
+            .addButton(button => button
+                .setButtonText('测试')
+                .onClick(async () => {
+                    button.setButtonText('测试中...');
+                    button.setDisabled(true);
+                    try {
+                        const s3Client = new S3ApiClient(this.plugin.settings);
+                        const success = await s3Client.testConnection();
+                        if (success) {
+                            new Notice('S3 连接成功！');
+                        } else {
+                            new Notice('S3 连接失败，请检查配置信息');
+                        }
+                    } finally {
+                        button.setButtonText('测试');
+                        button.setDisabled(false);
+                    }
+                }));
+
+        new Setting(actionGroup)
+            .setName('立即同步')
+            .setDesc('立即从服务器同步文档')
+            .addButton(button => button
+                .setButtonText('同步')
+                .setCta()
+                .onClick(async () => {
+                    button.setButtonText('同步中...');
+                    button.setDisabled(true);
+                    try {
+                        await this.plugin.syncDocuments();
+                    } finally {
+                        button.setButtonText('同步');
+                        button.setDisabled(false);
+                    }
+                }));
+
+        // ── 高级设置 ──
+        const advancedGroup = this.createSettingsGroup(containerEl, '高级设置');
+
+        new Setting(advancedGroup)
             .setName('调试模式')
             .setDesc('启用后在控制台输出详细日志，用于排查同步问题。开启后请在开发者控制台查看日志。')
             .addToggle(toggle => toggle
@@ -95,192 +343,18 @@ export class MainSettingTab extends PluginSettingTab {
                     }
                 }));
 
-        containerEl.createEl('h3', { text: 'S3 对象存储设置' });
-        
-        let regionSetting: Setting | null = null;
-        
-        new Setting(containerEl)
-            .setName('存储类型')
-            .setDesc('选择对象存储类型')
-            .addDropdown(dropdown => dropdown
-                .addOption('s3', 'AWS S3/其他S3兼容服务')
-                .addOption('aliyun', '阿里云 OSS')
-                .addOption('tencent', '腾讯云 COS')
-                .addOption('minio', 'MinIO')
-                .setValue(this.plugin.settings.storageType)
-                .onChange(async (value: string) => {
-                    this.plugin.settings.storageType = value as StorageType;
-                    await this.plugin.saveSettings();
-                    // 根据选择显示/隐藏 region 输入框
-                    if (regionSetting) {
-                        if (value === 'minio') {
-                            regionSetting.settingEl.hide();
-                        } else {
-                            regionSetting.settingEl.show();
-                        }
-                    }
-                }));
-        
-        new Setting(containerEl)
-            .setName('S3 桶名称')
-            .setDesc('存储文档的 S3 桶名称')
-            .addText(text => text
-                .setPlaceholder('my-documents-bucket')
-                .setValue(this.plugin.settings.s3BucketName)
-                .onChange(async (value) => {
-                    this.plugin.settings.s3BucketName = value;
-                    await this.plugin.saveSettings();
-                }));
-        
-        new Setting(containerEl)
-            .setName('S3 端点')
-            .setDesc('S3 服务的端点 URL')
-            .addText(text => text
-                .setPlaceholder('https://s3.amazonaws.com')
-                .setValue(this.plugin.settings.s3Endpoint)
-                .onChange(async (value) => {
-                    this.plugin.settings.s3Endpoint = value;
-                    await this.plugin.saveSettings();
-                }));
-        
-        regionSetting = new Setting(containerEl)
-            .setName('区域')
-            .setDesc('S3 区域（如 us-east-1）')
-            .addText(text => text
-                .setPlaceholder('us-east-1')
-                .setValue(this.plugin.settings.s3Region)
-                .onChange(async (value) => {
-                    this.plugin.settings.s3Region = value;
-                    await this.plugin.saveSettings();
-                }));
-        
-        // 根据存储类型初始显示状态
-        if (this.plugin.settings.storageType === 'minio') {
-            regionSetting.settingEl.hide();
-        }
-            
-        new Setting(containerEl)
-            .setName('访问密钥 ID')
-            .setDesc('S3 访问密钥 ID')
-            .addText(text => text
-                .setPlaceholder('AKIAIOSFODNN7EXAMPLE')
-                .setValue(this.plugin.settings.s3AccessKey)
-                .onChange(async (value) => {
-                    this.plugin.settings.s3AccessKey = value;
-                    await this.plugin.saveSettings();
-                }));
-        
-        new Setting(containerEl)
-            .setName('访问密钥密文')
-            .setDesc('S3 访问密钥密文')
-            .addText(text => {
-                const textEl = text.inputEl as HTMLInputElement;
-                textEl.type = 'password';
-                
-                return text
-                    .setPlaceholder('访问密钥密文')
-                    .setValue(this.plugin.settings.s3AccessSecret)
-                    .onChange(async (value: string) => {
-                        this.plugin.settings.s3AccessSecret = value;
-                        await this.plugin.saveSettings();
-                    });
-            });
-        
-        new Setting(containerEl)
-            .setName('文件路径前缀')
-            .setDesc('要同步的文件路径前缀（可选）')
-            .addText(text => text
-                .setPlaceholder('documents/')
-                .setValue(this.plugin.settings.s3FilePath)
-                .onChange(async (value) => {
-                    this.plugin.settings.s3FilePath = value;
-                    await this.plugin.saveSettings();
-                }));
-
-        new Setting(containerEl)
-            .setName('同步文件夹')
-            .setDesc('文档将被同步到的文件夹路径')
-            .addText(text => text
-                .setPlaceholder('文档/同步')
-                .setValue(this.plugin.settings.syncFolder)
-                .onChange(async (value) => {
-                    this.plugin.settings.syncFolder = value;
-                    await this.plugin.saveSettings();
-                }));
-        
-        new Setting(containerEl)
-            .setName('按日期分组')
-            .setDesc('开启后，将根据文件在对象存储中的原始路径创建子文件夹。')
-            .addToggle(toggle => toggle
-                .setValue(this.plugin.settings.groupByDate)
-                .onChange(async (value) => {
-                    this.plugin.settings.groupByDate = value;
-                    await this.plugin.saveSettings();
-                }));
-
-        new Setting(containerEl)
-            .setName('冲突处理策略')
-            .setDesc('当本地和远端文件都有修改时的处理方式')
-            .addDropdown(dropdown => dropdown
-                .addOption('keep_newer', '保留较新版本')
-                .addOption('keep_remote', '始终保留远端版本')
-                .addOption('skip', '跳过冲突文件')
-                .setValue(this.plugin.settings.conflictAction || 'keep_newer')
-                .onChange(async (value: string) => {
-                    this.plugin.settings.conflictAction = value as ConflictAction;
-                    await this.plugin.saveSettings();
-                }));
-
-        new Setting(containerEl)
-            .setName('自动同步')
-            .setDesc('启用自动同步')
-            .addToggle(toggle => toggle
-                .setValue(this.plugin.settings.autoSync)
-                .onChange(async (value) => {
-                    this.plugin.settings.autoSync = value;
-                    await this.plugin.saveSettings();
-                    if (value) {
-                        this.plugin.startAutoSync();
-                    } else {
-                        this.plugin.stopAutoSync();
-                    }
-                }));
-
-        new Setting(containerEl)
-            .setName('自动同步间隔')
-            .setDesc('自动同步的间隔时间（分钟）')
-            .addSlider(slider => slider
-                .setLimits(5, 120, 5)
-                .setValue(this.plugin.settings.autoSyncInterval)
-                .setDynamicTooltip()
-                .onChange(async (value) => {
-                    this.plugin.settings.autoSyncInterval = value;
-                    await this.plugin.saveSettings();
-                    if (this.plugin.settings.autoSync) {
-                        this.plugin.restartAutoSync();
-                    }
-                }));
-
-        new Setting(containerEl)
-            .setName('上次同步')
-            .setDesc('上次成功同步的时间')
-            .addText(text => text
-                .setValue(this.plugin.settings.lastSyncTime || '从未同步')
-                .setDisabled(true))
+        new Setting(advancedGroup)
+            .setName('备份/恢复配置')
+            .setDesc('通过导出和导入JSON配置，快速备份和恢复您的设置。')
             .addButton(button => button
-                .setButtonText('重置')
-                .setTooltip('手动设置同步起始时间')
-                .onClick(() => {
-                    new ResetSyncTimestampModal(this.app, async (newTimestamp) => {
-                        this.plugin.settings.lastSyncTimestamp = newTimestamp;
-                        this.plugin.settings.lastSyncTime = new Date(newTimestamp).toLocaleString();
-                        await this.plugin.saveSettings();
-                        this.display(); // Refresh UI
-                        new Notice('同步起始时间已成功重置！');
-                    }).open();
-                }));
-                
-        new Setting(containerEl)
+                .setButtonText('备份当前配置')
+                .onClick(() => this.onBackup()))
+            .addButton(button => button
+                .setButtonText('从剪贴板导入')
+                .onClick(() => this.onImport())
+                .setWarning());
+
+        new Setting(advancedGroup)
             .setName('重置同步快照')
             .setDesc('清除同步快照，下次同步时将重新进行全量同步（不会覆盖已存在的本地文件）')
             .addButton(button => button
@@ -289,47 +363,13 @@ export class MainSettingTab extends PluginSettingTab {
                 .onClick(async () => {
                     await this.plugin.resetSyncState();
                     await this.plugin.saveSettings();
-                    this.display(); // Refresh UI
-                }));
-                
-        if (this.plugin.settings.lastSyncTimestamp > 0) {
-            new Setting(containerEl)
-                .setName('上次同步时间戳')
-                .setDesc('上次同步的时间戳（毫秒）')
-                .addText(text => text
-                    .setValue(this.plugin.settings.lastSyncTimestamp.toString())
-                    .setDisabled(true));
-        }
-
-        new Setting(containerEl)
-            .setName('测试连接')
-            .setDesc('测试与服务的连接')
-            .addButton(button => button
-                .setButtonText('测试')
-                .onClick(async () => {
-                    let success = false;
-                    const s3Client = new S3ApiClient(this.plugin.settings);
-                    success = await s3Client.testConnection();
-                    
-                    if (success) {
-                        new Notice('S3 连接成功！');
-                    } else {
-                        new Notice('S3 连接失败，请检查配置信息');
-                    }
+                    this.display();
                 }));
 
-        new Setting(containerEl)
-            .setName('立即同步')
-            .setDesc('立即从服务器同步文档')
-            .addButton(button => button
-                .setButtonText('同步')
-                .onClick(async () => {
-                    await this.plugin.syncDocuments();
-                }));
-        
-        containerEl.createEl('h3', { text: '支持与联系' });
-        
-        const bannerContainer = containerEl.createDiv({ cls: 'mp-support-banner-container' });
+        // ── 支持与联系 ──
+        const supportGroup = this.createSettingsGroup(containerEl, '支持与联系');
+
+        const bannerContainer = supportGroup.createDiv({ cls: 'mp-support-banner-container' });
         bannerContainer.createEl('img', {
             attr: {
                 src: 'https://res.cloudinary.com/dwal1nlws/image/upload/v1751077342/rasbz7k3x8maw8hgmoz6.bmp'
@@ -365,13 +405,32 @@ export class MainSettingTab extends PluginSettingTab {
         const q2 = containerEl.createEl('div', { cls: 'faq-item' });
         q2.createEl('h3', { text: '2. 【文件路径前缀】和【同步文件夹】两个配置项有什么区别？' });
         const p2 = q2.createEl('p');
-        p2.innerHTML = '【文件路径前缀】是指从 S3 中同步的路径，例如 S3 存储桶中有两个文件夹 <code>mpclipper</code>、<code>obclipper</code>。你选择的路径前缀是 <code>obclipper</code>，则只会同步 <code>obclipper</code> 文件夹下的内容到你的 Obsidian 仓库中。<br><br>【同步文件夹】是指你要把 S3 中的内容同步到你 Obsidian 仓库中的哪个文件夹下，我建议单独设置一个同步文件夹，例如 <code>obclipper</code>、<code>docsync</code> 等。';
+        p2.appendText('【文件路径前缀】是指从 S3 中同步的路径，例如 S3 存储桶中有两个文件夹 ');
+        p2.createEl('code', { text: 'mpclipper' });
+        p2.appendText('、');
+        p2.createEl('code', { text: 'obclipper' });
+        p2.appendText('。你选择的路径前缀是 ');
+        p2.createEl('code', { text: 'obclipper' });
+        p2.appendText('，则只会同步 ');
+        p2.createEl('code', { text: 'obclipper' });
+        p2.appendText(' 文件夹下的内容到你的 Obsidian 仓库中。');
+        q2.createEl('br');
+        q2.createEl('br');
+        const p2b = q2.createEl('p');
+        p2b.appendText('【同步文件夹】是指你要把 S3 中的内容同步到你 Obsidian 仓库中的哪个文件夹下，我建议单独设置一个同步文件夹，例如 ');
+        p2b.createEl('code', { text: 'obclipper' });
+        p2b.appendText('、');
+        p2b.createEl('code', { text: 'docsync' });
+        p2b.appendText(' 等。');
 
         // Question 3
         const q3 = containerEl.createEl('div', { cls: 'faq-item' });
         q3.createEl('h3', { text: '3. 已经同步文件并编辑后，如果点击重置或者重装插件后，重新开始同步所有文件会导致本地文件被覆盖吗？' });
-        const p3 = q3.createEl('p');
-        p3.innerHTML = '基于尊重用户数据的原则，当本地文件存在时，会跳过该文件的同步。如果你就是想全量拉取一份到本地，可以更改【同步文件夹】。<br><br>事实上，我个人倾向于将剪藏文件夹作为一个单纯的【收集箱】，只负责采集数据的中转站，当你需要处理文档时，移动文档到你的【工作区】吧。';
+        const p3a = q3.createEl('p');
+        p3a.appendText('基于尊重用户数据的原则，当本地文件存在时，会跳过该文件的同步。如果你就是想全量拉取一份到本地，可以更改【同步文件夹】。');
+        q3.createEl('br');
+        const p3b = q3.createEl('p');
+        p3b.appendText('事实上，我个人倾向于将剪藏文件夹作为一个单纯的【收集箱】，只负责采集数据的中转站，当你需要处理文档时，移动文档到你的【工作区】吧。');
     }
 
     /**
