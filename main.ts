@@ -63,28 +63,6 @@ export default class DocumentSyncerPlugin extends Plugin {
         
         // 合并默认设置和用户设置，确保向后兼容
         this.settings = Object.assign({}, DEFAULT_SETTINGS, data);
-        
-        // 向后兼容：确保新字段有默认值
-        if (!this.settings.concurrentDownloads) {
-            this.settings.concurrentDownloads = 3;
-        }
-        
-        // 向后兼容：确保冲突策略有默认值
-        if (!this.settings.conflictAction) {
-            this.settings.conflictAction = 'keep_newer';
-        }
-        
-        if (!this.settings.syncStats) {
-            this.settings.syncStats = {
-                totalSyncs: 0,
-                lastSyncDuration: 0,
-                averageSyncDuration: 0,
-                totalFilesDownloaded: 0,
-                totalBytesDownloaded: 0
-            };
-        }
-        
-
     }
 
     async saveSettings() {
