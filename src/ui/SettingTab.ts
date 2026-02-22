@@ -20,6 +20,9 @@ export class MainSettingTab extends PluginSettingTab {
         this.plugin = plugin;
     }
 
+    private static readonly ICON_SETTINGS = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>';
+    private static readonly ICON_HELP = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>';
+
     display(): void {
         const { containerEl } = this;
         containerEl.empty();
@@ -27,13 +30,17 @@ export class MainSettingTab extends PluginSettingTab {
 
         // --- Plugin Header ---
         const header = containerEl.createDiv('plugin-header');
-        header.createEl('h1', { text: 'MpClipper Sync' });
-        header.createEl('p', { text: '很高兴你在使用我构建的这个工具，如遇到问题或者你有很棒的想法，请关注底部公众号反馈给我哟。' });
+        const titleRow = header.createDiv({ cls: 'plugin-header-title-row' });
+        titleRow.createEl('h1', { text: 'MpClipper Sync' });
+        titleRow.createEl('span', { text: 'v' + this.plugin.manifest.version, cls: 'plugin-version-badge' });
+        header.createEl('p', { text: '从云端对象存储同步 Markdown 文档到 Obsidian' });
 
         // --- Tab Navigation ---
         const navContainer = containerEl.createDiv('nav-container');
-        const settingsButton = navContainer.createEl('button', { text: '配置', cls: 'nav-button active' });
-        const faqButton = navContainer.createEl('button', { text: '常见问题', cls: 'nav-button' });
+        const settingsButton = navContainer.createEl('button', { cls: 'nav-button active' });
+        settingsButton.innerHTML = MainSettingTab.ICON_SETTINGS + '<span>配置</span>';
+        const faqButton = navContainer.createEl('button', { cls: 'nav-button' });
+        faqButton.innerHTML = MainSettingTab.ICON_HELP + '<span>常见问题</span>';
 
         // --- Content Container ---
         const contentContainer = containerEl.createDiv('content-container');
@@ -378,59 +385,68 @@ export class MainSettingTab extends PluginSettingTab {
         });
     }
 
+    private createFaqItem(containerEl: HTMLElement, question: string, buildAnswer: (answerEl: HTMLElement) => void): void {
+        const item = containerEl.createDiv({ cls: 'faq-accordion' });
+        const header = item.createDiv({ cls: 'faq-accordion-header' });
+        header.createSpan({ text: question, cls: 'faq-accordion-question' });
+        const chevron = header.createSpan({ cls: 'faq-accordion-chevron' });
+        chevron.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>';
+
+        const body = item.createDiv({ cls: 'faq-accordion-body' });
+        buildAnswer(body);
+
+        header.addEventListener('click', () => {
+            item.toggleClass('is-open', !item.hasClass('is-open'));
+        });
+    }
+
     displayFaq(containerEl: HTMLElement): void {
         containerEl.empty();
-        containerEl.createEl('h2', { text: '常见问题 (FAQ)' });
 
-        // Question 1
-        const q1 = containerEl.createEl('div', { cls: 'faq-item' });
-        q1.createEl('h3', { text: '1. 提示连接失败需要怎么做？' });
-        const p1a = q1.createEl('p');
-        p1a.createEl('strong', { text: '原因一：检查图床 CORS 跨域配置' });
-        p1a.appendText('，缤纷云的跨域配置如下：');
-        q1.createEl('img', { 
-            attr: { src: 'https://res.cloudinary.com/dwal1nlws/image/upload/v1751080692/yrcg2nojpjdm862tnt4p.jpg' },
-            cls: 'faq-image'
+        const faqIntro = containerEl.createDiv({ cls: 'faq-intro' });
+        faqIntro.createEl('p', { text: '以下是使用过程中最常见的问题，点击展开查看详细解答。' });
+
+        this.createFaqItem(containerEl, '提示连接失败需要怎么做？', (el) => {
+            const p1a = el.createEl('p');
+            p1a.createEl('strong', { text: '原因一：检查图床 CORS 跨域配置' });
+            p1a.appendText('，缤纷云的跨域配置如下：');
+            el.createEl('img', {
+                attr: { src: 'https://res.cloudinary.com/dwal1nlws/image/upload/v1751080692/yrcg2nojpjdm862tnt4p.jpg' },
+                cls: 'faq-image'
+            });
+            const p1b = el.createEl('p');
+            p1b.createEl('strong', { text: '原因二：检查子用户权限' });
+            p1b.appendText('，缤纷云的子用户权限配置如下：');
+            el.createEl('img', {
+                attr: { src: 'https://res.cloudinary.com/dwal1nlws/image/upload/v1751080843/ei7orbw7oxgroiuf16sy.jpg' },
+                cls: 'faq-image'
+            });
         });
-        
-        const p1b = q1.createEl('p');
-        p1b.createEl('strong', { text: '原因二：检查子用户权限' });
-        p1b.appendText('，缤纷云的子用户权限配置如下：');
-        q1.createEl('img', { 
-            attr: { src: 'https://res.cloudinary.com/dwal1nlws/image/upload/v1751080843/ei7orbw7oxgroiuf16sy.jpg' },
-            cls: 'faq-image'
+
+        this.createFaqItem(containerEl, '【文件路径前缀】和【同步文件夹】有什么区别？', (el) => {
+            const p1 = el.createEl('p');
+            p1.appendText('【文件路径前缀】是指从 S3 中同步的路径，例如 S3 存储桶中有两个文件夹 ');
+            p1.createEl('code', { text: 'mpclipper' });
+            p1.appendText('、');
+            p1.createEl('code', { text: 'obclipper' });
+            p1.appendText('。你选择的路径前缀是 ');
+            p1.createEl('code', { text: 'obclipper' });
+            p1.appendText('，则只会同步 ');
+            p1.createEl('code', { text: 'obclipper' });
+            p1.appendText(' 文件夹下的内容到你的 Obsidian 仓库中。');
+
+            const p2 = el.createEl('p');
+            p2.appendText('【同步文件夹】是指你要把 S3 中的内容同步到你 Obsidian 仓库中的哪个文件夹下，我建议单独设置一个同步文件夹，例如 ');
+            p2.createEl('code', { text: 'obclipper' });
+            p2.appendText('、');
+            p2.createEl('code', { text: 'docsync' });
+            p2.appendText(' 等。');
         });
 
-        // Question 2
-        const q2 = containerEl.createEl('div', { cls: 'faq-item' });
-        q2.createEl('h3', { text: '2. 【文件路径前缀】和【同步文件夹】两个配置项有什么区别？' });
-        const p2 = q2.createEl('p');
-        p2.appendText('【文件路径前缀】是指从 S3 中同步的路径，例如 S3 存储桶中有两个文件夹 ');
-        p2.createEl('code', { text: 'mpclipper' });
-        p2.appendText('、');
-        p2.createEl('code', { text: 'obclipper' });
-        p2.appendText('。你选择的路径前缀是 ');
-        p2.createEl('code', { text: 'obclipper' });
-        p2.appendText('，则只会同步 ');
-        p2.createEl('code', { text: 'obclipper' });
-        p2.appendText(' 文件夹下的内容到你的 Obsidian 仓库中。');
-        q2.createEl('br');
-        q2.createEl('br');
-        const p2b = q2.createEl('p');
-        p2b.appendText('【同步文件夹】是指你要把 S3 中的内容同步到你 Obsidian 仓库中的哪个文件夹下，我建议单独设置一个同步文件夹，例如 ');
-        p2b.createEl('code', { text: 'obclipper' });
-        p2b.appendText('、');
-        p2b.createEl('code', { text: 'docsync' });
-        p2b.appendText(' 等。');
-
-        // Question 3
-        const q3 = containerEl.createEl('div', { cls: 'faq-item' });
-        q3.createEl('h3', { text: '3. 已经同步文件并编辑后，如果点击重置或者重装插件后，重新开始同步所有文件会导致本地文件被覆盖吗？' });
-        const p3a = q3.createEl('p');
-        p3a.appendText('基于尊重用户数据的原则，当本地文件存在时，会跳过该文件的同步。如果你就是想全量拉取一份到本地，可以更改【同步文件夹】。');
-        q3.createEl('br');
-        const p3b = q3.createEl('p');
-        p3b.appendText('事实上，我个人倾向于将剪藏文件夹作为一个单纯的【收集箱】，只负责采集数据的中转站，当你需要处理文档时，移动文档到你的【工作区】吧。');
+        this.createFaqItem(containerEl, '重置或重装后重新同步会覆盖本地文件吗？', (el) => {
+            el.createEl('p', { text: '基于尊重用户数据的原则，当本地文件存在时，会跳过该文件的同步。如果你就是想全量拉取一份到本地，可以更改【同步文件夹】。' });
+            el.createEl('p', { text: '事实上，我个人倾向于将剪藏文件夹作为一个单纯的【收集箱】，只负责采集数据的中转站，当你需要处理文档时，移动文档到你的【工作区】吧。' });
+        });
     }
 
     /**
