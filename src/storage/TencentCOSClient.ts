@@ -4,6 +4,26 @@ import { DocumentSyncerSettings, S3Object } from '../types';
 import { Notice } from 'obsidian';
 import { logger } from '../Logger';
 
+interface COSListParams {
+    Bucket: string;
+    Region: string;
+    Prefix: string;
+    MaxKeys: number;
+    Marker?: string;
+}
+
+interface COSContentItem {
+    Key: string;
+    LastModified: string;
+    Size: string | number;
+    ETag?: string;
+}
+
+interface COSListResult {
+    Contents?: COSContentItem[];
+    IsTruncated: boolean | 'true' | 'false';
+    NextMarker?: string;
+}
 export class TencentCOSClient implements ICloudStorageClient {
     private client: COS | null = null;
     private settings: DocumentSyncerSettings;
@@ -58,11 +78,11 @@ export class TencentCOSClient implements ICloudStorageClient {
     }
 
     async listAllFiles(): Promise<S3Object[]> {
-        try {
-            if (!this.validateSettings()) {
-                return [];
-            }
+        if (!this.validateSettings()) {
+            throw new Error('存储配置不完整，请检查存储桶名称、端点和访问密钥');
+        }
 
+        try {
             const PAGE_SIZE = 100;
             const region = this.extractRegionFromEndpoint(this.settings.s3Endpoint);
             const s3Objects: S3Object[] = [];
@@ -70,7 +90,7 @@ export class TencentCOSClient implements ICloudStorageClient {
             let pageCount = 0;
 
             while (true) {
-                const listParams: any = {
+                const listParams: COSListParams = {
                     Bucket: this.settings.s3BucketName,
                     Region: region,
                     Prefix: this.settings.s3FilePath,
@@ -81,8 +101,9 @@ export class TencentCOSClient implements ICloudStorageClient {
                     listParams.Marker = marker;
                 }
 
-                const result = await new Promise<any>((resolve, reject) => {
-                    this.getClient().getBucket(listParams, (err: any, data: any) => {
+                const result = await new Promise<COSListResult>((resolve, reject) => {
+                    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                    this.getClient().getBucket(listParams, (err: any, data: COSListResult) => {
                         if (err) {
                             reject(err);
                         } else {
@@ -102,7 +123,7 @@ export class TencentCOSClient implements ICloudStorageClient {
                         s3Objects.push({
                             key: obj.Key,
                             lastModified: lastModified,
-                            size: parseInt(obj.Size) || 0,
+                            size: parseInt(String(obj.Size)) || 0,
                             eTag: obj.ETag ? String(obj.ETag).replace(/"/g, '') : undefined
                         });
                     }
@@ -134,8 +155,7 @@ export class TencentCOSClient implements ICloudStorageClient {
             return s3Objects;
         } catch (error) {
             logger.error('TencentCOSClient', '获取腾讯云 COS 文件列表失败:', error);
-            new Notice(`获取文件列表失败: ${(error as Error).message}`);
-            return [];
+            throw error;
         }
     }
 

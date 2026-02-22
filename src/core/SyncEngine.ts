@@ -154,7 +154,7 @@ export class SyncEngine {
             if (plan.length === 0) {
                 new Notice('没有新文档需要同步');
                 // 仍然保存快照（更新时间戳）
-                const newSnapshot = this.snapshotManager.buildSnapshotFromEntities(remoteEntities, listingStartTime);
+                const newSnapshot = this.snapshotManager.buildSnapshotFromEntities(remoteEntities, Date.now());
                 await this.snapshotManager.saveSnapshot(newSnapshot);
                 
                 return {

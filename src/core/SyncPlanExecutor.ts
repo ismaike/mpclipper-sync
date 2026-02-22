@@ -177,7 +177,7 @@ export class SyncPlanExecutor {
         for (const task of folderTasks) {
             try {
                 await this.createFolder(task.key);
-                result.success.push(task.key);
+                // 目录创建成功不计入 success（避免 downloaded 统计偏高）
             } catch (error) {
                 // 目录创建失败通常不是致命错误
                 logger.warn('SyncPlanExecutor', `创建目录失败: ${task.key}`, error);
@@ -207,7 +207,7 @@ export class SyncPlanExecutor {
                         skippedCount++;
                         break;
                     case 'failed':
-                        result.failed.push({ key: task.key, error: '下载失败' });
+                        result.failed.push({ key: task.key, error: downloadResult.error || '下载失败' });
                         failedCount++;
                         break;
                 }
@@ -258,14 +258,16 @@ export class SyncPlanExecutor {
         }
     }
 
-    private async downloadFileWithRetry(task: SyncPlanItem): Promise<{ status: 'success' | 'skipped' | 'failed'; bytes: number }> {
+    private async downloadFileWithRetry(task: SyncPlanItem): Promise<{ status: 'success' | 'skipped' | 'failed'; bytes: number; error?: string }> {
         const maxRetries = this.options.maxRetries;
+        let lastError: string | undefined;
 
         for (let attempt = 1; attempt <= maxRetries; attempt++) {
             try {
                 const result = await this.downloadFile(task);
                 return result;
             } catch (error) {
+                lastError = error instanceof Error ? error.message : String(error);
                 logger.warn('SyncPlanExecutor', `下载失败 (${attempt}/${maxRetries}): ${task.key}`, error);
 
                 if (attempt < maxRetries) {
@@ -275,7 +277,7 @@ export class SyncPlanExecutor {
             }
         }
 
-        return { status: 'failed', bytes: 0 };
+        return { status: 'failed', bytes: 0, error: lastError };
     }
 
     private async downloadFile(task: SyncPlanItem): Promise<{ status: 'success' | 'skipped'; bytes: number }> {
