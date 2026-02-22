@@ -1,10 +1,10 @@
 {
 	"id": "mpclipper-sync",
 	"name": "MpClipper Sync",
-	"version": "0.0.1",
+	"version": "0.0.3",
 	"appid": "com.mp.clipper.sync",
-	"versionName": "0.0.1",
-	"versionCode": "1",
+	"versionName": "0.0.3",
+	"versionCode": "3",
 	"minAppVersion": "0.15.0",
 	"description": "从 S3 对象存储同步 Markdown 文档",
 	"author": "MK",
