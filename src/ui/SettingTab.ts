@@ -95,7 +95,12 @@ export class MainSettingTab extends PluginSettingTab {
         const titleBlock = headerTop.createDiv({ cls: 'mp-title-block' });
         const h1 = titleBlock.createEl('h1', { attr: { id: 'mp-settings-title' } });
         h1.appendText('MpClipper Sync');
-        h1.createSpan({ cls: 'mp-version', text: `v${this.plugin.manifest.version}` });
+        const versionBtn = h1.createEl('button', {
+            cls: 'mp-version-btn',
+            text: `v${this.plugin.manifest.version}`,
+            attr: { type: 'button', title: '查看本版更新说明' }
+        });
+        versionBtn.addEventListener('click', () => this.plugin.openReleaseNotesModal());
         titleBlock.createEl('p', {
             cls: 'mp-subtitle',
             text: '从云端对象存储单向拉取新 Markdown 剪藏，始终保护本地笔记不被覆盖。'
@@ -790,7 +795,18 @@ export class MainSettingTab extends PluginSettingTab {
         // ── 诊断与调试 ──
         const debugSection = container.createEl('section', { cls: 'mp-section' });
         const debugHeader = debugSection.createDiv({ cls: 'mp-section-header' });
-        debugHeader.createEl('h2', { text: '诊断与调试' });
+        debugHeader.createEl('h2', { text: '诊断与提示' });
+
+        const releaseNotesToggle = this.createSwitchRow(debugSection, {
+            id: 'mp-toggle-release-notes',
+            label: '版本更新说明弹窗',
+            desc: '插件升级到新版本后自动展示一次更新亮点（随时可点击顶部版本号回看）',
+            checked: this.plugin.settings.showReleaseNotes !== false
+        });
+        releaseNotesToggle.input.addEventListener('change', async () => {
+            this.plugin.settings.showReleaseNotes = releaseNotesToggle.input.checked;
+            await this.plugin.saveSettings();
+        });
 
         const debugToggle = this.createSwitchRow(debugSection, {
             id: 'mp-toggle-debug',

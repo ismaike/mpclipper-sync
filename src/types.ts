@@ -39,6 +39,10 @@ export interface DocumentSyncerSettings {
 
     // 调试模式
     debugMode: boolean; // 是否启用调试日志
+
+    // 更新说明提示
+    lastSeenVersion: string;   // 上次已展示或记录的插件版本号
+    showReleaseNotes: boolean; // 版本更新后是否自动弹出更新说明
 }
 
 /** 
@@ -78,7 +82,11 @@ export const DEFAULT_SETTINGS: DocumentSyncerSettings = {
     },
 
     // 调试模式
-    debugMode: false
+    debugMode: false,
+
+    // 更新说明提示
+    lastSeenVersion: '',
+    showReleaseNotes: true
 };
 
 // S3 对象接口

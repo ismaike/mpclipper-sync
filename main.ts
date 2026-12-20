@@ -1,10 +1,11 @@
 import { Notice, Plugin, TFolder } from 'obsidian';
-import { MainSettingTab, SyncCenterView, VIEW_TYPE_SYNC_CENTER, CreateBaseModal } from './src/ui';
+import { MainSettingTab, SyncCenterView, VIEW_TYPE_SYNC_CENTER, CreateBaseModal, ReleaseNotesModal } from './src/ui';
 import { SyncEngine, SyncProgress } from './src/core/SyncEngine';
 import { SyncHistoryManager } from './src/core/SyncHistoryManager';
 import { LocalScanner } from './src/core/LocalScanner';
 import { SyncHistoryRecord, SyncTrigger } from './src/core/types';
 import { DEFAULT_SETTINGS, DocumentSyncerSettings } from './src/types';
+import { shouldShowReleaseNotesOnStartup } from './src/releaseNotes';
 import { logger } from './src/Logger';
 import { CryptoUtils } from './src/CryptoUtils';
 
@@ -12,6 +13,7 @@ export default class DocumentSyncerPlugin extends Plugin {
     settings: DocumentSyncerSettings;
     private syncEngine: SyncEngine | null = null;
     private historyManager: SyncHistoryManager | null = null;
+    private hadExistingData = false;
     private autoSyncIntervalId: number | null = null;
     private nextAutoSyncAt: number | null = null;
     private isSyncing: boolean = false; // 同步状态标志
@@ -56,6 +58,14 @@ export default class DocumentSyncerPlugin extends Plugin {
             },
         });
 
+        this.addCommand({
+            id: 'show-release-notes',
+            name: '查看更新说明',
+            callback: () => {
+                this.openReleaseNotesModal();
+            },
+        });
+
         // 左侧功能区同步图标：默认打开或聚焦「MpClipper 同步中心」页面
         this.addRibbonIcon('sync', '打开 MpClipper 同步中心', async () => {
             await this.activateSyncCenterView();
@@ -72,6 +82,11 @@ export default class DocumentSyncerPlugin extends Plugin {
         if (this.settings.autoSync) {
             this.startAutoSync();
         }
+
+        // 等工作区布局就绪后检测版本更新，仅老用户升级时弹出一次更新说明
+        this.app.workspace.onLayoutReady(() => {
+            void this.checkAndShowReleaseNotes();
+        });
 
         // 插件加载完成（移除了加载通知，避免每次启动都弹窗）
         logger.debug('MpClipper', 'MpClipper Sync 插件已加载');
@@ -94,6 +109,7 @@ export default class DocumentSyncerPlugin extends Plugin {
 
     async loadSettings() {
         const data = await this.loadData();
+        this.hadExistingData = !!data && typeof data === 'object' && Object.keys(data).length > 0;
         
         // 合并默认设置和用户设置，确保向后兼容
         this.settings = Object.assign({}, DEFAULT_SETTINGS, data);
@@ -225,6 +241,39 @@ export default class DocumentSyncerPlugin extends Plugin {
 
     public openCreateBaseModal(): void {
         new CreateBaseModal(this.app, this.settings).open();
+    }
+
+    public openReleaseNotesModal(previousVersion?: string): void {
+        new ReleaseNotesModal(this.app, {
+            currentVersion: this.manifest.version,
+            previousVersion,
+            showReleaseNotes: this.settings.showReleaseNotes !== false,
+            onToggleAutoShow: (enabled) => {
+                this.settings.showReleaseNotes = enabled;
+                void this.saveData(this.settings);
+            },
+            onOpenSyncCenter: () => {
+                void this.activateSyncCenterView();
+            }
+        }).open();
+    }
+
+    private async checkAndShowReleaseNotes(): Promise<void> {
+        const decision = shouldShowReleaseNotesOnStartup({
+            currentVersion: this.manifest.version,
+            lastSeenVersion: this.settings.lastSeenVersion || '',
+            hadExistingData: this.hadExistingData,
+            showReleaseNotes: this.settings.showReleaseNotes !== false
+        });
+
+        if (decision.shouldPersistVersion) {
+            this.settings.lastSeenVersion = this.manifest.version;
+            await this.saveData(this.settings);
+        }
+
+        if (decision.shouldShow) {
+            this.openReleaseNotesModal(decision.previousVersion);
+        }
     }
 
     public revealSyncFolderInExplorer(): void {
