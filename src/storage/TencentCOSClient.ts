@@ -26,6 +26,7 @@ interface COSListResult {
 }
 export class TencentCOSClient implements ICloudStorageClient {
     private client: COS | null = null;
+    private cachedRegion: string | null = null;
     private settings: DocumentSyncerSettings;
 
     constructor(settings: DocumentSyncerSettings) {
@@ -43,11 +44,15 @@ export class TencentCOSClient implements ICloudStorageClient {
     }
 
     private extractRegionFromEndpoint(endpoint: string): string {
+        if (this.cachedRegion !== null) {
+            return this.cachedRegion;
+        }
         const match = endpoint.match(/cos\.([^.]+)\.myqcloud\.com/);
         if (!match) {
             logger.warn('TencentCOSClient', `无法从 endpoint 解析 region: ${endpoint}，使用默认值 ap-beijing`);
         }
-        return match ? match[1] : 'ap-beijing';
+        this.cachedRegion = match ? match[1] : 'ap-beijing';
+        return this.cachedRegion;
     }
 
     async testConnection(): Promise<boolean> {
@@ -83,7 +88,8 @@ export class TencentCOSClient implements ICloudStorageClient {
         }
 
         try {
-            const PAGE_SIZE = 100;
+            // COS getBucket 标准最大分页为 1000，大幅减少网络往返
+            const PAGE_SIZE = 1000;
             const region = this.extractRegionFromEndpoint(this.settings.s3Endpoint);
             const s3Objects: S3Object[] = [];
             let marker: string | undefined = undefined;
@@ -148,8 +154,6 @@ export class TencentCOSClient implements ICloudStorageClient {
                     await new Promise(resolve => setTimeout(resolve, 100));
                 }
             }
-
-            s3Objects.sort((a, b) => a.lastModified.getTime() - b.lastModified.getTime());
 
             logger.debug('TencentCOSClient', `共处理 ${pageCount} 页，找到 ${s3Objects.length} 个Markdown文件`);
             return s3Objects;

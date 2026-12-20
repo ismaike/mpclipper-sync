@@ -112,14 +112,13 @@ export class MobileCompatibleAwsS3Client extends BaseAwsS3Client implements IClo
     }
 
     protected getPageSize(): number {
-        return this.envInfo.isMobile ? 50 : 100;
+        // 移动端使用 500 减少 TLS 握手次数同时控制单次响应体积，桌面端使用 1000
+        return this.envInfo.isMobile ? 500 : 1000;
     }
 
     protected async pageDelay(pageCount: number): Promise<void> {
-        if (this.envInfo.isMobile) {
-            await new Promise(resolve => setTimeout(resolve, 200));
-        } else if (pageCount % 10 === 0) {
-            await new Promise(resolve => setTimeout(resolve, 100));
+        if (pageCount % 10 === 0) {
+            await new Promise(resolve => setTimeout(resolve, this.envInfo.isMobile ? 50 : 100));
         }
     }
 }

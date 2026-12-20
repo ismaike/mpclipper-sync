@@ -1,7 +1,8 @@
 import {
     S3Client,
     ListObjectsV2Command,
-    ListObjectsV2CommandInput
+    ListObjectsV2CommandInput,
+    GetObjectCommand
 } from "@aws-sdk/client-s3";
 import { DocumentSyncerSettings, S3Object } from '../types';
 import { Notice } from 'obsidian';
@@ -154,18 +155,28 @@ export abstract class BaseAwsS3Client {
                     hasNextToken: !!response.NextContinuationToken
                 });
 
+                const debugEnabled = logger.isDebugEnabled();
                 for (const obj of objects) {
                     if (obj.Key && obj.LastModified && obj.Size !== undefined && obj.Size !== null) {
                         if (!obj.Key.endsWith('.md')) {
-                            logger.debug('S3', '跳过非md文件', { key: obj.Key });
+                            if (debugEnabled) {
+                                logger.debug('S3', '跳过非md文件', { key: obj.Key });
+                            }
                             continue;
                         }
+
+                        const rawEtag = obj.ETag;
+                        const eTag = rawEtag
+                            ? (rawEtag.charCodeAt(0) === 34 && rawEtag.charCodeAt(rawEtag.length - 1) === 34
+                                ? rawEtag.slice(1, -1)
+                                : rawEtag.replace(/"/g, ''))
+                            : undefined;
 
                         s3Objects.push({
                             key: obj.Key,
                             lastModified: obj.LastModified,
                             size: obj.Size,
-                            eTag: obj.ETag ? obj.ETag.replace(/"/g, '') : undefined
+                            eTag
                         });
                     }
                 }
@@ -184,15 +195,15 @@ export abstract class BaseAwsS3Client {
                 await this.pageDelay(pageCount);
             }
 
-            s3Objects.sort((a, b) => a.lastModified.getTime() - b.lastModified.getTime());
-            logger.debug('S3', `获取文件列表完成，共处理 ${pageCount} 页，找到 ${s3Objects.length} 个Markdown文件`);
-            
-            logger.debug('S3', '列举完成', {
-                totalPages: pageCount,
-                totalFiles: s3Objects.length,
-                firstFile: s3Objects[0]?.key,
-                lastFile: s3Objects[s3Objects.length - 1]?.key
-            });
+            if (logger.isDebugEnabled()) {
+                logger.debug('S3', `获取文件列表完成，共处理 ${pageCount} 页，找到 ${s3Objects.length} 个Markdown文件`);
+                logger.debug('S3', '列举完成', {
+                    totalPages: pageCount,
+                    totalFiles: s3Objects.length,
+                    firstFile: s3Objects[0]?.key,
+                    lastFile: s3Objects[s3Objects.length - 1]?.key
+                });
+            }
             
             return s3Objects;
         } catch (error) {
@@ -207,7 +218,6 @@ export abstract class BaseAwsS3Client {
                 return null;
             }
 
-            const { GetObjectCommand } = await import("@aws-sdk/client-s3");
             const client = await this.getClient();
             const response = await client.send(new GetObjectCommand({
                 Bucket: this.settings.s3BucketName,
@@ -227,7 +237,8 @@ export abstract class BaseAwsS3Client {
     }
 
     protected getPageSize(): number {
-        return 100;
+        // S3 ListObjectsV2 标准最大分页为 1000，减少 10 倍网络往返
+        return 1000;
     }
 
     protected async pageDelay(pageCount: number): Promise<void> {

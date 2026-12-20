@@ -17,6 +17,10 @@ class Logger {
         this.debugEnabled = enabled;
     }
 
+    isDebugEnabled(): boolean {
+        return this.debugEnabled;
+    }
+
     private formatMessage(level: LogLevel, module: string, message: string): string {
         const timestamp = new Date().toISOString().split('T')[1].slice(0, 12);
         return `[${timestamp}][${level.toUpperCase()}][${module}] ${message}`;

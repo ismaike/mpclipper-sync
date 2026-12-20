@@ -56,7 +56,8 @@ export class AliyunOSSClient implements ICloudStorageClient {
         }
 
         try {
-            const PAGE_SIZE = 100;
+            // OSS list 标准最大分页为 1000，大幅减少网络往返
+            const PAGE_SIZE = 1000;
             const s3Objects: S3Object[] = [];
             let marker: string | undefined = undefined;
             let pageCount = 0;
@@ -106,8 +107,6 @@ export class AliyunOSSClient implements ICloudStorageClient {
                     await new Promise(resolve => setTimeout(resolve, 100));
                 }
             } while (marker);
-
-            s3Objects.sort((a, b) => a.lastModified.getTime() - b.lastModified.getTime());
 
             logger.debug('AliyunOSSClient', `共处理 ${pageCount} 页，找到 ${s3Objects.length} 个Markdown文件`);
             return s3Objects;
