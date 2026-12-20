@@ -8,7 +8,7 @@ import { Vault } from 'obsidian';
 import { SyncHistoryRecord } from './types';
 import { logger } from '../Logger';
 
-const HISTORY_PATH = '.obsidian/plugins/mpclipper-sync/sync-history.json';
+const HISTORY_RELATIVE_PATH = 'plugins/mpclipper-sync/sync-history.json';
 const MAX_HISTORY_RECORDS = 50;
 const HISTORY_VERSION = 1;
 
@@ -27,9 +27,15 @@ export class SyncHistoryManager {
         this.vault = vault;
     }
 
+    private getHistoryPath(): string {
+        const configDir = (this.vault.configDir || '.obsidian').replace(/\/+$/, '');
+        return `${configDir}/${HISTORY_RELATIVE_PATH}`;
+    }
+
     async loadHistory(): Promise<SyncHistoryRecord[]> {
         try {
-            const stat = await this.vault.adapter.stat(HISTORY_PATH);
+            const historyPath = this.getHistoryPath();
+            const stat = await this.vault.adapter.stat(historyPath);
             if (!stat) {
                 this.cachedRecords = [];
                 this.cachedStat = null;
@@ -45,7 +51,7 @@ export class SyncHistoryManager {
                 return this.cachedRecords;
             }
 
-            const raw = await this.vault.adapter.read(HISTORY_PATH);
+            const raw = await this.vault.adapter.read(historyPath);
             const parsed = JSON.parse(raw) as SyncHistoryFile;
             if (!parsed || parsed.version !== HISTORY_VERSION || !Array.isArray(parsed.records)) {
                 this.cachedRecords = [];
@@ -76,9 +82,10 @@ export class SyncHistoryManager {
         this.cachedStat = null;
         this.folderEnsured = false;
         try {
-            const exists = await this.vault.adapter.exists(HISTORY_PATH);
+            const historyPath = this.getHistoryPath();
+            const exists = await this.vault.adapter.exists(historyPath);
             if (exists) {
-                await this.vault.adapter.remove(HISTORY_PATH);
+                await this.vault.adapter.remove(historyPath);
             }
         } catch (error) {
             logger.warn('SyncHistoryManager', '清空同步历史失败:', error);
@@ -92,9 +99,10 @@ export class SyncHistoryManager {
                 version: HISTORY_VERSION,
                 records
             };
-            await this.vault.adapter.write(HISTORY_PATH, JSON.stringify(payload));
+            const historyPath = this.getHistoryPath();
+            await this.vault.adapter.write(historyPath, JSON.stringify(payload));
             this.cachedRecords = records;
-            const stat = await this.vault.adapter.stat(HISTORY_PATH).catch(() => null);
+            const stat = await this.vault.adapter.stat(historyPath).catch(() => null);
             this.cachedStat = stat ? { mtime: stat.mtime, size: stat.size } : null;
         } catch (error) {
             this.cachedRecords = null;
@@ -108,7 +116,8 @@ export class SyncHistoryManager {
         if (this.folderEnsured) {
             return;
         }
-        const folderPath = HISTORY_PATH.substring(0, HISTORY_PATH.lastIndexOf('/'));
+        const historyPath = this.getHistoryPath();
+        const folderPath = historyPath.substring(0, historyPath.lastIndexOf('/'));
         const exists = await this.vault.adapter.exists(folderPath);
         if (!exists) {
             try {

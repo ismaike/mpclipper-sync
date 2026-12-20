@@ -10,8 +10,8 @@ import { Vault } from 'obsidian';
 import { Entity, SyncSnapshot, SNAPSHOT_VERSION } from './types';
 import { logger } from '../Logger';
 
-/** 快照文件路径（相对于 vault 根目录） */
-const SNAPSHOT_PATH = '.obsidian/plugins/mpclipper-sync/snapshot.json';
+/** 插件目录内快照相对路径 */
+const SNAPSHOT_RELATIVE_PATH = 'plugins/mpclipper-sync/snapshot.json';
 
 export class SnapshotManager {
     private vault: Vault;
@@ -23,13 +23,19 @@ export class SnapshotManager {
         this.vault = vault;
     }
 
+    private getSnapshotPath(): string {
+        const configDir = (this.vault.configDir || '.obsidian').replace(/\/+$/, '');
+        return `${configDir}/${SNAPSHOT_RELATIVE_PATH}`;
+    }
+
     /**
      * 加载上次同步快照（通过文件 mtime + size 校验内存缓存，未变更时跳过磁盘读取和 JSON 解析）
      * @returns 快照对象，如果不存在或加载失败则返回 null
      */
     async loadPrevSnapshot(): Promise<SyncSnapshot | null> {
         try {
-            const stat = await this.vault.adapter.stat(SNAPSHOT_PATH);
+            const snapshotPath = this.getSnapshotPath();
+            const stat = await this.vault.adapter.stat(snapshotPath);
             if (!stat) {
                 this.cachedSnapshot = null;
                 this.cachedStat = null;
@@ -47,7 +53,7 @@ export class SnapshotManager {
                 return this.cachedSnapshot;
             }
 
-            const content = await this.vault.adapter.read(SNAPSHOT_PATH);
+            const content = await this.vault.adapter.read(snapshotPath);
             const snapshot = JSON.parse(content) as SyncSnapshot;
 
             if (snapshot.version !== SNAPSHOT_VERSION) {
@@ -93,14 +99,15 @@ export class SnapshotManager {
             // 确保目录存在
             await this.ensureSnapshotFolder();
 
+            const snapshotPath = this.getSnapshotPath();
             const content = JSON.stringify(snapshot);
             
             // 使用 adapter API 直接写入文件
-            await this.vault.adapter.write(SNAPSHOT_PATH, content);
+            await this.vault.adapter.write(snapshotPath, content);
 
             // 更新内存缓存及其 stat 校验指纹
             this.cachedSnapshot = snapshot;
-            const stat = await this.vault.adapter.stat(SNAPSHOT_PATH).catch(() => null);
+            const stat = await this.vault.adapter.stat(snapshotPath).catch(() => null);
             this.cachedStat = stat ? { mtime: stat.mtime, size: stat.size } : null;
         } catch (error) {
             this.cachedSnapshot = null;
@@ -183,9 +190,10 @@ export class SnapshotManager {
         this.cachedStat = null;
         this.folderEnsured = false;
         try {
-            const exists = await this.vault.adapter.exists(SNAPSHOT_PATH);
+            const snapshotPath = this.getSnapshotPath();
+            const exists = await this.vault.adapter.exists(snapshotPath);
             if (exists) {
-                await this.vault.adapter.remove(SNAPSHOT_PATH);
+                await this.vault.adapter.remove(snapshotPath);
                 // 快照清除成功
             }
         } catch (error) {
@@ -217,7 +225,8 @@ export class SnapshotManager {
         if (this.folderEnsured) {
             return;
         }
-        const folderPath = SNAPSHOT_PATH.substring(0, SNAPSHOT_PATH.lastIndexOf('/'));
+        const snapshotPath = this.getSnapshotPath();
+        const folderPath = snapshotPath.substring(0, snapshotPath.lastIndexOf('/'));
         const exists = await this.vault.adapter.exists(folderPath);
 
         if (!exists) {

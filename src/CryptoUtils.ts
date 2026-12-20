@@ -3,6 +3,7 @@
  * 解决WebView环境中SubtleCrypto API兼容性问题
  */
 
+import { Platform } from 'obsidian';
 import { Sha256 } from '@aws-crypto/sha256-browser';
 import { Sha256 as Sha256Node } from '@aws-crypto/sha256-js';
 import { logger } from './Logger';
@@ -15,14 +16,13 @@ export class PlatformDetector {
      * 检测是否在移动端环境
      */
     static isMobile(): boolean {
-        // 检测Obsidian移动端
-        // @ts-expect-error - Obsidian 私有 API
-        if (window.app?.isMobile) {
+        // 优先使用 Obsidian 官方 Platform API，避免访问全局 window.app
+        if (Platform?.isMobile) {
             return true;
         }
         
-        // 检测用户代理
-        const userAgent = navigator.userAgent.toLowerCase();
+        // 检测用户代理（非 Obsidian 环境兜底）
+        const userAgent = typeof navigator !== 'undefined' ? navigator.userAgent.toLowerCase() : '';
         return /android|iphone|ipad|ipod|blackberry|iemobile|opera mini/.test(userAgent);
     }
 
@@ -30,7 +30,10 @@ export class PlatformDetector {
      * 检测是否为Android设备
      */
     static isAndroid(): boolean {
-        const userAgent = navigator.userAgent.toLowerCase();
+        if (Platform?.isAndroidApp) {
+            return true;
+        }
+        const userAgent = typeof navigator !== 'undefined' ? navigator.userAgent.toLowerCase() : '';
         return /android/.test(userAgent);
     }
 
@@ -38,7 +41,10 @@ export class PlatformDetector {
      * 检测是否为iOS设备
      */
     static isiOS(): boolean {
-        const userAgent = navigator.userAgent.toLowerCase();
+        if (Platform?.isIosApp) {
+            return true;
+        }
+        const userAgent = typeof navigator !== 'undefined' ? navigator.userAgent.toLowerCase() : '';
         return /iphone|ipad|ipod/.test(userAgent);
     }
 

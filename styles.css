@@ -2288,3 +2288,33 @@
   background-color: var(--interactive-accent-hover);
   color: var(--text-on-accent);
 }
+
+
+/* ── Obsidian setIcon() 图标容器尺寸统一 ── */
+.mpclipper-sync-settings .mp-icon,
+.mpclipper-sync-center .sc-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.mpclipper-sync-settings .mp-icon svg,
+.mpclipper-sync-center .sc-icon svg,
+.mpclipper-sync-center .sc-btn-icon svg {
+  width: 15px;
+  height: 15px;
+  display: block;
+}
+
+.mpclipper-sync-settings .mp-input-suffix-btn svg {
+  width: 16px;
+  height: 16px;
+  display: block;
+}
+
+.mpclipper-sync-center .sc-search-icon svg {
+  width: 14px;
+  height: 14px;
+  display: block;
+}

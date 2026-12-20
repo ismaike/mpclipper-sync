@@ -3,7 +3,7 @@
  * 提供同步中枢、智能云存储连接配置、实时路径预览、安全迁移与原生 FAQ
  */
 
-import { App, Notice, PluginSettingTab } from 'obsidian';
+import { App, Notice, PluginSettingTab, setIcon } from 'obsidian';
 import DocumentSyncerPlugin from '../../main';
 import { S3ApiClient } from '../storage';
 import { DocumentSyncerSettings, StorageType } from '../types';
@@ -61,13 +61,6 @@ export class MainSettingTab extends PluginSettingTab {
     private cachedSnapshotInfo: { timestamp: number; entityCount: number; failedCount: number } | null = null;
 
     private static readonly REDACTED_SECRET = '***REDACTED***';
-    private static readonly ICON_SYNC = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>';
-    private static readonly ICON_SETTINGS = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>';
-    private static readonly ICON_DB = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/></svg>';
-    private static readonly ICON_HELP = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>';
-    private static readonly ICON_SHIELD = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>';
-    private static readonly ICON_EYE_OPEN = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>';
-    private static readonly ICON_EYE_CLOSED = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>';
 
     constructor(app: App, plugin: DocumentSyncerPlugin) {
         super(app, plugin);
@@ -113,7 +106,8 @@ export class MainSettingTab extends PluginSettingTab {
             cls: 'mp-btn mp-btn-primary',
             attr: { type: 'button' }
         });
-        syncNowBtn.innerHTML = `${MainSettingTab.ICON_SYNC}<span>立即同步</span>`;
+        this.appendIcon(syncNowBtn, 'refresh-cw');
+        syncNowBtn.createSpan({ text: '立即同步' });
 
         const abortBtn = headerActions.createEl('button', {
             cls: 'mp-btn',
@@ -156,9 +150,9 @@ export class MainSettingTab extends PluginSettingTab {
         });
 
         const tabDefs: Array<{ id: SettingsTabId; label: string; icon: string }> = [
-            { id: 'general', label: '同步与连接', icon: MainSettingTab.ICON_SETTINGS },
-            { id: 'advanced', label: '高级与备份', icon: MainSettingTab.ICON_DB },
-            { id: 'faq', label: '常见问题', icon: MainSettingTab.ICON_HELP }
+            { id: 'general', label: '同步与连接', icon: 'settings' },
+            { id: 'advanced', label: '高级与备份', icon: 'database' },
+            { id: 'faq', label: '常见问题', icon: 'help-circle' }
         ];
 
         const tabButtons = new Map<SettingsTabId, HTMLButtonElement>();
@@ -185,7 +179,8 @@ export class MainSettingTab extends PluginSettingTab {
                     'aria-controls': `mp-panel-${def.id}`
                 }
             });
-            btn.innerHTML = `${def.icon}<span>${def.label}</span>`;
+            this.appendIcon(btn, def.icon);
+            btn.createSpan({ text: def.label });
             btn.addEventListener('click', () => activateTab(def.id));
             tabButtons.set(def.id, btn);
         }
@@ -571,7 +566,10 @@ export class MainSettingTab extends PluginSettingTab {
         const previewLocalEl = previewLine.createSpan({ cls: 'mp-path-dest' });
 
         const protectionHint = mapSection.createDiv({ cls: 'mp-protection-hint' });
-        protectionHint.innerHTML = `${MainSettingTab.ICON_SHIELD}<span>保护规则：仅拉取云端新增文档，绝不覆盖本地修改；已同步后移出收集箱或删除的文档不会重复拉取。</span>`;
+        this.appendIcon(protectionHint, 'shield');
+        protectionHint.createSpan({
+            text: '保护规则：仅拉取云端新增文档，绝不覆盖本地修改；已同步后移出收集箱或删除的文档不会重复拉取。'
+        });
 
         const updatePathPreview = () => {
             const bucket = this.plugin.settings.s3BucketName?.trim() || 'your-bucket';
@@ -906,6 +904,11 @@ export class MainSettingTab extends PluginSettingTab {
     // ================================================================
     // 组件构造辅助方法
     // ================================================================
+    private appendIcon(parent: HTMLElement, iconId: string): void {
+        const span = parent.createSpan({ cls: 'mp-icon', attr: { 'aria-hidden': 'true' } });
+        setIcon(span, iconId);
+    }
+
     private createMetricItem(parent: HTMLElement, label: string, value: string): HTMLElement {
         const item = parent.createDiv({ cls: 'mp-metric' });
         item.createSpan({ cls: 'mp-metric-label', text: label });
@@ -962,11 +965,11 @@ export class MainSettingTab extends PluginSettingTab {
                 cls: 'mp-input-suffix-btn',
                 attr: { type: 'button', 'aria-label': '显示访问密钥密文', 'aria-pressed': 'false' }
             });
-            toggleBtn.innerHTML = MainSettingTab.ICON_EYE_OPEN;
+            setIcon(toggleBtn, 'eye');
             toggleBtn.addEventListener('click', () => {
                 const show = input.type === 'password';
                 input.type = show ? 'text' : 'password';
-                toggleBtn.innerHTML = show ? MainSettingTab.ICON_EYE_CLOSED : MainSettingTab.ICON_EYE_OPEN;
+                setIcon(toggleBtn, show ? 'eye-off' : 'eye');
                 toggleBtn.setAttribute('aria-pressed', String(show));
                 toggleBtn.setAttribute('aria-label', show ? '隐藏访问密钥密文' : '显示访问密钥密文');
             });
@@ -1089,7 +1092,7 @@ export class MainSettingTab extends PluginSettingTab {
             const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
             const filename = `mpclipper-sync-backup-${timestamp}.json`;
 
-            await this.app.vault.adapter.write(filename, jsonString);
+            await this.app.vault.create(filename, jsonString);
 
             new Notice(
                 this.redactSecretsOnExport

@@ -30,18 +30,19 @@ class Logger {
         if (!this.debugEnabled) return;
         const formatted = this.formatMessage('debug', module, message);
         if (data !== undefined) {
-            console.log(formatted, typeof data === 'object' ? JSON.stringify(data, null, 2) : data);
+            console.debug(formatted, typeof data === 'object' ? JSON.stringify(data, null, 2) : data);
         } else {
-            console.log(formatted);
+            console.debug(formatted);
         }
     }
 
     info(module: string, message: string, data?: unknown): void {
+        if (!this.debugEnabled) return;
         const formatted = this.formatMessage('info', module, message);
         if (data !== undefined) {
-            console.log(formatted, typeof data === 'object' ? JSON.stringify(data, null, 2) : data);
+            console.debug(formatted, typeof data === 'object' ? JSON.stringify(data, null, 2) : data);
         } else {
-            console.log(formatted);
+            console.debug(formatted);
         }
     }
 

@@ -74,10 +74,12 @@ export class SyncEngine {
         this.snapshotManager = new SnapshotManager(vault);
         this.localScanner = new LocalScanner(vault);
         
-        // 初始化差异计算器
+        // 初始化差异计算器（动态保护用户的 vault.configDir 配置目录与 bookmarks.json）
+        const configDir = (vault.configDir || '.obsidian').replace(/\/+$/, '');
+        const protectedPaths = Array.from(new Set([`${configDir}/`, '.obsidian/', 'bookmarks.json']));
         this.diffCalculator = new DiffCalculator({
             conflictAction: options?.conflictAction || settings.conflictAction || 'keep_newer',
-            protectedPaths: ['.obsidian/', 'bookmarks.json']
+            protectedPaths
         });
 
         // 初始化执行器（移动端限制并发上限以保障 WebView 连接稳定性）
