@@ -1,7 +1,7 @@
 {
-  "name": "obsidian-document-syncer",
-  "version": "1.0.0",
-  "description": "从服务器同步对象存储中的Markdown文档",
+  "name": "mpclipper-sync",
+  "version": "0.1.0",
+  "description": "One-way incremental sync of Markdown notes from S3-compatible cloud storage into Obsidian.",
   "main": "main.js",
   "scripts": {
     "dev": "node esbuild.config.mjs",
@@ -12,9 +12,11 @@
     "obsidian",
     "plugin",
     "markdown",
-    "sync"
+    "sync",
+    "s3",
+    "bases"
   ],
-  "author": "Augment Agent",
+  "author": "MK",
   "license": "MIT",
   "dependencies": {
     "@aws-crypto/sha256-browser": "^5.2.0",
