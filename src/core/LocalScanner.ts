@@ -3,7 +3,7 @@
  * 负责扫描本地同步文件夹中的文件，获取元数据
  */
 
-import { Vault, TFolder } from 'obsidian';
+import { Vault, TFile, TFolder } from 'obsidian';
 import { Entity } from './types';
 import { logger } from '../Logger';
 
@@ -30,65 +30,92 @@ export class LocalScanner {
      */
     async scanLocalFiles(syncFolder: string, options?: LocalScanOptions): Promise<Entity[]> {
         const groupByDate = options?.groupByDate ?? true;
+        const debugEnabled = logger.isDebugEnabled();
 
-        logger.debug('LocalScanner', '开始扫描本地文件', {
-            syncFolder: syncFolder || '(root)',
-            groupByDate
-        });
+        if (debugEnabled) {
+            logger.debug('LocalScanner', '开始扫描本地文件', {
+                syncFolder: syncFolder || '(root)',
+                groupByDate
+            });
+        }
 
         const normalizedFolder = syncFolder ? syncFolder.replace(/\/$/, '') : '';
+        const targetFiles: TFile[] = [];
 
         if (normalizedFolder) {
             const folder = this.vault.getAbstractFileByPath(normalizedFolder);
             if (!(folder instanceof TFolder)) {
-                logger.debug('LocalScanner', `同步文件夹不存在: ${normalizedFolder}`);
+                if (debugEnabled) {
+                    logger.debug('LocalScanner', `同步文件夹不存在: ${normalizedFolder}`);
+                }
                 return [];
+            }
+
+            // 直接遍历 syncFolder 子树，避免扫描整个 Vault 中无关目录和附件
+            if (Array.isArray(folder.children)) {
+                const stack: TFolder[] = [folder];
+                while (stack.length > 0) {
+                    const current = stack.pop()!;
+                    const children = current.children;
+                    for (let i = 0; i < children.length; i++) {
+                        const child = children[i];
+                        if (child instanceof TFile) {
+                            if (child.path.endsWith('.md')) {
+                                targetFiles.push(child);
+                            }
+                        } else if (child instanceof TFolder) {
+                            stack.push(child);
+                        }
+                    }
+                }
+            } else {
+                const prefix = normalizedFolder + '/';
+                const mdFiles = this.vault.getMarkdownFiles();
+                for (let i = 0; i < mdFiles.length; i++) {
+                    const file = mdFiles[i];
+                    if (file.path.startsWith(prefix) && file.path.endsWith('.md')) {
+                        targetFiles.push(file);
+                    }
+                }
+            }
+        } else {
+            // 仅获取 Markdown 文件，跳过图片/PDF 等非文档文件
+            const mdFiles = this.vault.getMarkdownFiles();
+            for (let i = 0; i < mdFiles.length; i++) {
+                const file = mdFiles[i];
+                if (!file.path.startsWith('.') && file.path.endsWith('.md')) {
+                    targetFiles.push(file);
+                }
             }
         }
 
-        const allFiles = this.vault.getFiles();
         const entityMap = new Map<string, Entity>();
-        let skippedNonMd = 0;
-        let skippedOutsideFolder = 0;
-        
-        for (const file of allFiles) {
-            if (normalizedFolder) {
-                if (!file.path.startsWith(normalizedFolder + '/')) {
-                    skippedOutsideFolder++;
-                    continue;
-                }
-            } else {
-                if (file.path.startsWith('.')) {
-                    continue;
-                }
-            }
+        const folderPrefix = normalizedFolder ? normalizedFolder + '/' : '';
+        const folderPrefixLen = folderPrefix.length;
 
-            if (!file.path.endsWith('.md')) {
-                skippedNonMd++;
-                continue;
-            }
-
+        for (let i = 0; i < targetFiles.length; i++) {
+            const file = targetFiles[i];
             try {
-                const stat = await this.vault.adapter.stat(file.path);
+                // 优先直接读取 Obsidian 内存缓存的 file.stat，避免逐文件磁盘/移动端桥接 I/O
+                const stat = file.stat ?? (await this.vault.adapter.stat(file.path));
                 if (!stat) {
                     continue;
                 }
 
-                let relativePath = file.path;
-                if (normalizedFolder && relativePath.startsWith(normalizedFolder + '/')) {
-                    relativePath = relativePath.substring(normalizedFolder.length + 1);
-                }
+                const relativePath = folderPrefixLen > 0 && file.path.startsWith(folderPrefix)
+                    ? file.path.slice(folderPrefixLen)
+                    : file.path;
 
                 let key = relativePath;
                 if (!groupByDate) {
-                    const pathSegments = relativePath.split('/');
-                    key = pathSegments.pop() || '';
+                    const lastSlash = relativePath.lastIndexOf('/');
+                    key = lastSlash >= 0 ? relativePath.slice(lastSlash + 1) : relativePath;
                 }
 
                 if (!key) continue;
 
                 const entity: Entity = {
-                    key: key,
+                    key,
                     keyRaw: file.path,
                     mtime: Math.floor(stat.mtime / 1000),
                     size: stat.size,
@@ -98,13 +125,15 @@ export class LocalScanner {
                 const existing = entityMap.get(key);
                 if (existing) {
                     if (entity.mtime > existing.mtime) {
-                        logger.debug('LocalScanner', '重复key保留较新版本', {
-                            key,
-                            oldPath: existing.keyRaw,
-                            newPath: entity.keyRaw,
-                            oldMtime: existing.mtime,
-                            newMtime: entity.mtime
-                        });
+                        if (debugEnabled) {
+                            logger.debug('LocalScanner', '重复key保留较新版本', {
+                                key,
+                                oldPath: existing.keyRaw,
+                                newPath: entity.keyRaw,
+                                oldMtime: existing.mtime,
+                                newMtime: entity.mtime
+                            });
+                        }
                         entityMap.set(key, entity);
                     }
                 } else {
@@ -116,18 +145,18 @@ export class LocalScanner {
         }
 
         const fileEntities = Array.from(entityMap.values());
+        const mdCount = fileEntities.length;
 
         if (groupByDate) {
             const scannedFolders = new Set<string>();
-            const folderEntities: Entity[] = [];
-            for (const entity of fileEntities) {
-                const parts = entity.key.split('/');
-                let currentPath = '';
-                for (let i = 0; i < parts.length - 1; i++) {
-                    currentPath = currentPath ? `${currentPath}/${parts[i]}` : parts[i];
+            for (let i = 0; i < mdCount; i++) {
+                const key = fileEntities[i].key;
+                let slashIdx = key.indexOf('/');
+                while (slashIdx !== -1) {
+                    const currentPath = key.slice(0, slashIdx);
                     if (!scannedFolders.has(currentPath)) {
                         scannedFolders.add(currentPath);
-                        folderEntities.push({
+                        fileEntities.push({
                             key: currentPath,
                             keyRaw: normalizedFolder ? `${normalizedFolder}/${currentPath}` : currentPath,
                             mtime: 0,
@@ -135,19 +164,18 @@ export class LocalScanner {
                             isFolder: true
                         });
                     }
+                    slashIdx = key.indexOf('/', slashIdx + 1);
                 }
             }
-            fileEntities.push(...folderEntities);
         }
 
-        logger.debug('LocalScanner', '本地文件扫描完成', {
-            totalFiles: allFiles.length,
-            mdFiles: fileEntities.filter(e => !e.isFolder).length,
-            folders: fileEntities.filter(e => e.isFolder).length,
-            skippedOutsideFolder,
-            skippedNonMd,
-            sampleKeys: fileEntities.slice(0, 5).map(e => e.key)
-        });
+        if (debugEnabled) {
+            logger.debug('LocalScanner', '本地文件扫描完成', {
+                mdFiles: mdCount,
+                folders: fileEntities.length - mdCount,
+                sampleKeys: fileEntities.slice(0, 5).map(e => e.key)
+            });
+        }
 
         return fileEntities;
     }

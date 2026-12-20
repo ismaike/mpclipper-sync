@@ -59,7 +59,7 @@ export const DEFAULT_SETTINGS: DocumentSyncerSettings = {
     // 同步配置
     syncFolder: '',
     groupByDate: false,
-    concurrentDownloads: 3, // 默认3个并发下载
+    concurrentDownloads: 6, // 桌面端默认 6 个并发下载（移动端自动限制为 3）
     conflictAction: 'keep_newer', // 默认保留较新版本
     
     // 通用配置

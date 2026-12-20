@@ -99,6 +99,8 @@ export interface SyncSnapshot {
     timestamp: number;
     /** 实体映射表：key -> Entity */
     entities: Record<string, Entity>;
+    /** 上次同步下载失败的文件 key 列表（下次同步将重试） */
+    failedKeys?: string[];
 }
 
 /** 当前快照版本 */
@@ -136,11 +138,69 @@ export interface ExecutionProgress {
 }
 
 /**
+ * 同步触发方式
+ */
+export type SyncTrigger = 'manual' | 'auto' | 'retry';
+
+/**
+ * 各阶段耗时（毫秒）
+ */
+export interface SyncStageTimings {
+    listingMs?: number;
+    diffMs?: number;
+    downloadMs?: number;
+    snapshotMs?: number;
+}
+
+/**
+ * 历史记录中的已下载文件条目
+ */
+export interface SyncHistoryDownloadedFile {
+    key: string;
+    localPath: string;
+    size: number;
+    mtime: number;
+}
+
+/**
+ * 历史记录中的失败文件条目
+ */
+export interface SyncHistoryFailedFile {
+    key: string;
+    error: string;
+}
+
+/**
+ * 单次同步历史记录
+ */
+export interface SyncHistoryRecord {
+    id: string;
+    startedAt: number;
+    durationMs: number;
+    trigger: SyncTrigger;
+    status: 'success' | 'partial' | 'aborted' | 'failed';
+    stages: SyncStageTimings;
+    stats: {
+        downloaded: number;
+        skipped: number;
+        failed: number;
+        localRemoved: number;
+        bytesDownloaded: number;
+        total: number;
+    };
+    downloadedFiles: SyncHistoryDownloadedFile[];
+    failedFiles: SyncHistoryFailedFile[];
+    error?: string;
+}
+
+/**
  * 执行结果
  */
 export interface ExecutionResult {
     /** 成功的文件列表 */
     success: string[];
+    /** 成功下载的文件详情列表（用于同步历史展示与直接打开） */
+    downloadedFiles: SyncHistoryDownloadedFile[];
     /** 失败的文件列表（含错误信息）—— 仅包含文件下载失败，不含目录 */
     failed: Array<{ key: string; error: string }>;
     /** 失败的目录列表（目录创建失败，通常非致命） */
@@ -176,6 +236,8 @@ export interface SyncResult {
         /** 本次下载的总字节数 */
         bytesDownloaded?: number;
     };
+    /** 本次同步生成的历史记录 */
+    historyRecord?: SyncHistoryRecord;
 }
 
 /**

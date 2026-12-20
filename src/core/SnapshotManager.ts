@@ -15,27 +15,44 @@ const SNAPSHOT_PATH = '.obsidian/plugins/mpclipper-sync/snapshot.json';
 
 export class SnapshotManager {
     private vault: Vault;
+    private cachedSnapshot: SyncSnapshot | null = null;
+    private cachedStat: { mtime: number; size: number } | null = null;
+    private folderEnsured = false;
 
     constructor(vault: Vault) {
         this.vault = vault;
     }
 
     /**
-     * 加载上次同步快照
+     * 加载上次同步快照（通过文件 mtime + size 校验内存缓存，未变更时跳过磁盘读取和 JSON 解析）
      * @returns 快照对象，如果不存在或加载失败则返回 null
      */
     async loadPrevSnapshot(): Promise<SyncSnapshot | null> {
         try {
-            const exists = await this.vault.adapter.exists(SNAPSHOT_PATH);
-            if (!exists) {
+            const stat = await this.vault.adapter.stat(SNAPSHOT_PATH);
+            if (!stat) {
+                this.cachedSnapshot = null;
+                this.cachedStat = null;
                 logger.debug('SnapshotManager', '快照文件不存在，将进行全量同步');
                 return null;
+            }
+
+            if (
+                this.cachedSnapshot &&
+                this.cachedStat &&
+                this.cachedStat.mtime === stat.mtime &&
+                this.cachedStat.size === stat.size
+            ) {
+                logger.debug('SnapshotManager', '命中内存快照缓存，跳过磁盘读取');
+                return this.cachedSnapshot;
             }
 
             const content = await this.vault.adapter.read(SNAPSHOT_PATH);
             const snapshot = JSON.parse(content) as SyncSnapshot;
 
             if (snapshot.version !== SNAPSHOT_VERSION) {
+                this.cachedSnapshot = null;
+                this.cachedStat = null;
                 logger.debug('SnapshotManager', '快照版本不匹配', {
                     expected: SNAPSHOT_VERSION,
                     actual: snapshot.version
@@ -44,23 +61,31 @@ export class SnapshotManager {
                 return null;
             }
 
-            const entityCount = Object.keys(snapshot.entities).length;
-            logger.debug('SnapshotManager', '快照加载成功', {
-                version: snapshot.version,
-                timestamp: snapshot.timestamp,
-                timestampReadable: new Date(snapshot.timestamp).toISOString(),
-                entityCount
-            });
+            this.cachedSnapshot = snapshot;
+            this.cachedStat = { mtime: stat.mtime, size: stat.size };
+
+            if (logger.isDebugEnabled()) {
+                const entityCount = Object.keys(snapshot.entities).length;
+                logger.debug('SnapshotManager', '快照加载成功', {
+                    version: snapshot.version,
+                    timestamp: snapshot.timestamp,
+                    timestampReadable: new Date(snapshot.timestamp).toISOString(),
+                    entityCount,
+                    failedCount: snapshot.failedKeys?.length ?? 0
+                });
+            }
 
             return snapshot;
         } catch (error) {
+            this.cachedSnapshot = null;
+            this.cachedStat = null;
             logger.warn('SnapshotManager', '加载快照失败:', error);
             return null;
         }
     }
 
     /**
-     * 保存同步快照
+     * 保存同步快照（采用紧凑 JSON 减少体积与序列化/磁盘 I/O 开销）
      * @param snapshot 要保存的快照对象
      */
     async saveSnapshot(snapshot: SyncSnapshot): Promise<void> {
@@ -68,30 +93,85 @@ export class SnapshotManager {
             // 确保目录存在
             await this.ensureSnapshotFolder();
 
-            const content = JSON.stringify(snapshot, null, 2);
+            const content = JSON.stringify(snapshot);
             
             // 使用 adapter API 直接写入文件
             await this.vault.adapter.write(SNAPSHOT_PATH, content);
 
-            // 快照保存成功，不打印详细日志
+            // 更新内存缓存及其 stat 校验指纹
+            this.cachedSnapshot = snapshot;
+            const stat = await this.vault.adapter.stat(SNAPSHOT_PATH).catch(() => null);
+            this.cachedStat = stat ? { mtime: stat.mtime, size: stat.size } : null;
         } catch (error) {
+            this.cachedSnapshot = null;
+            this.cachedStat = null;
+            this.folderEnsured = false;
             logger.error('SnapshotManager', '保存快照失败:', error);
             throw error;
         }
     }
 
-    buildSnapshotFromEntities(entities: Entity[], timestamp = Date.now()): SyncSnapshot {
+    buildSnapshotFromEntities(entities: Entity[], timestamp = Date.now(), failedKeys?: string[]): SyncSnapshot {
         const snapshot: SyncSnapshot = {
             version: SNAPSHOT_VERSION,
             timestamp,
             entities: {}
         };
 
-        for (const entity of entities) {
+        for (let i = 0; i < entities.length; i++) {
+            const entity = entities[i];
             snapshot.entities[entity.key] = entity;
         }
 
+        if (failedKeys && failedKeys.length > 0) {
+            snapshot.failedKeys = Array.from(new Set(failedKeys));
+        }
+
         return snapshot;
+    }
+
+    /**
+     * 判断新快照内容（entities 与 failedKeys）是否与上次快照完全一致
+     * 用于无变更同步时跳过多余的磁盘覆写
+     */
+    isSnapshotUnchanged(
+        prevSnapshot: SyncSnapshot | null,
+        nextEntities: Entity[],
+        nextFailedKeys?: string[]
+    ): boolean {
+        if (!prevSnapshot) {
+            return false;
+        }
+        if ((prevSnapshot.failedKeys?.length ?? 0) > 0 || (nextFailedKeys?.length ?? 0) > 0) {
+            return false;
+        }
+
+        const prevEntities = prevSnapshot.entities;
+        let prevCount = 0;
+        for (const key in prevEntities) {
+            if (Object.prototype.hasOwnProperty.call(prevEntities, key)) {
+                prevCount++;
+            }
+        }
+        if (prevCount !== nextEntities.length) {
+            return false;
+        }
+
+        for (let i = 0; i < nextEntities.length; i++) {
+            const next = nextEntities[i];
+            const prev = prevEntities[next.key];
+            if (
+                !prev ||
+                prev.keyRaw !== next.keyRaw ||
+                prev.mtime !== next.mtime ||
+                prev.size !== next.size ||
+                prev.etag !== next.etag
+            ) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**
@@ -99,6 +179,9 @@ export class SnapshotManager {
      * 用于重置同步状态
      */
     async clearSnapshot(): Promise<void> {
+        this.cachedSnapshot = null;
+        this.cachedStat = null;
+        this.folderEnsured = false;
         try {
             const exists = await this.vault.adapter.exists(SNAPSHOT_PATH);
             if (exists) {
@@ -114,7 +197,7 @@ export class SnapshotManager {
      * 获取快照信息（用于 UI 显示）
      * @returns 快照信息或 null
      */
-    async getSnapshotInfo(): Promise<{ timestamp: number; entityCount: number } | null> {
+    async getSnapshotInfo(): Promise<{ timestamp: number; entityCount: number; failedCount: number } | null> {
         const snapshot = await this.loadPrevSnapshot();
         if (!snapshot) {
             return null;
@@ -122,7 +205,8 @@ export class SnapshotManager {
 
         return {
             timestamp: snapshot.timestamp,
-            entityCount: Object.keys(snapshot.entities).length
+            entityCount: Object.keys(snapshot.entities).length,
+            failedCount: snapshot.failedKeys?.length ?? 0
         };
     }
 
@@ -130,6 +214,9 @@ export class SnapshotManager {
      * 确保快照目录存在
      */
     private async ensureSnapshotFolder(): Promise<void> {
+        if (this.folderEnsured) {
+            return;
+        }
         const folderPath = SNAPSHOT_PATH.substring(0, SNAPSHOT_PATH.lastIndexOf('/'));
         const exists = await this.vault.adapter.exists(folderPath);
 
@@ -144,6 +231,7 @@ export class SnapshotManager {
                 }
             }
         }
+        this.folderEnsured = true;
     }
 }
 

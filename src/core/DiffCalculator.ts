@@ -15,14 +15,14 @@ import { logger } from '../Logger';
 
 /**
  * 决策分支编号说明：
- * - 3: 远端新建（上次同步后创建），本地无 -> 下载
+ * - 3: 远端新建或上次下载失败待重试（!local && remote && !prevSync）-> 下载
  * - 3.1: 远端新建，但本地已有同名文件 -> 跳过
  * - 9: 远端修改，本地未变 -> 跳过（本地已有不覆盖）
  * - 15: 本地修改，远端未变 -> 跳过
  * - 24: 双方都修改（冲突）-> 根据冲突策略处理
  * - 33: 远端删除（历史有，现在没有）-> 跳过，不删本地
  * - 36: 本地已移除（远端有，历史有，本地无）-> 跳过，尊重用户操作
- * - 37: 旧文件未同步（远端有，历史无，本地无，但文件早于上次同步）-> 跳过
+ * - 37: 已停用（不再按本地时间水位拦截，保留编号不复用）
  * - 0: 无变化或受保护路径
  */
 
@@ -36,21 +36,12 @@ interface DiffCalculatorOptions {
 export class DiffCalculator {
     private conflictAction: ConflictAction;
     private protectedPaths: string[];
-    /** 上次同步时间戳（秒级），用于判断文件是否在上次同步之后创建 */
-    private lastSyncTimestamp: number = 0;
+    /** 上次快照中记录的下载失败文件 key 集合（用于调试日志标识重试） */
+    private prevFailedKeys: Set<string> = new Set();
 
     constructor(options: DiffCalculatorOptions) {
         this.conflictAction = options.conflictAction;
         this.protectedPaths = options.protectedPaths || ['.obsidian/', 'bookmarks.json'];
-    }
-
-    /**
-     * 设置上次同步时间戳（从快照中获取）
-     * @param timestamp 毫秒级时间戳
-     */
-    setLastSyncTimestamp(timestamp: number): void {
-        // 转换为秒级时间戳（与 entity.mtime 一致）
-        this.lastSyncTimestamp = Math.floor(timestamp / 1000);
     }
 
     /**
@@ -67,37 +58,82 @@ export class DiffCalculator {
         prevSnapshot: SyncSnapshot | null
     ): MixedEntity[] {
         const mixed = new Map<string, MixedEntity>();
+        // 每次重新赋值，避免同一 DiffCalculator 实例复用时残留旧的失败状态
+        this.prevFailedKeys = new Set(prevSnapshot?.failedKeys ?? []);
+        const prevEntities = prevSnapshot?.entities;
+        const debugEnabled = logger.isDebugEnabled();
 
-        // 1. 添加远端实体
-        for (const remote of remoteEntities) {
+        // 延迟构建 keyRaw 索引：仅当存在按 key 未命中的远端文件时才构建，常规无变更同步零开销
+        let prevByKeyRaw: Map<string, { dictKey: string; entity: Entity }> | null = null;
+        let matchedPrevKeys: Set<string> | null = null;
+
+        // 1. 添加远端实体（优先按 key 匹配，未命中再按云端 keyRaw 兜底）
+        for (let i = 0; i < remoteEntities.length; i++) {
+            const remote = remoteEntities[i];
+            let prevSync = prevEntities?.[remote.key];
+
+            if (!prevSync && prevEntities && remote.keyRaw) {
+                if (!prevByKeyRaw) {
+                    prevByKeyRaw = new Map<string, { dictKey: string; entity: Entity }>();
+                    for (const dictKey in prevEntities) {
+                        if (Object.prototype.hasOwnProperty.call(prevEntities, dictKey)) {
+                            const prev = prevEntities[dictKey];
+                            if (prev.keyRaw) {
+                                prevByKeyRaw.set(prev.keyRaw, { dictKey, entity: prev });
+                            }
+                        }
+                    }
+                }
+                const matchedByRaw = prevByKeyRaw.get(remote.keyRaw);
+                if (matchedByRaw) {
+                    prevSync = matchedByRaw.entity;
+                    if (!matchedPrevKeys) {
+                        matchedPrevKeys = new Set<string>();
+                    }
+                    matchedPrevKeys.add(matchedByRaw.dictKey);
+                    if (debugEnabled) {
+                        logger.debug('DiffCalculator', `通过 keyRaw 兜底匹配历史快照: ${remote.key}`, {
+                            prevKey: matchedByRaw.dictKey,
+                            keyRaw: remote.keyRaw
+                        });
+                    }
+                }
+            }
+
             mixed.set(remote.key, {
                 key: remote.key,
                 remote,
-                prevSync: prevSnapshot?.entities[remote.key]
+                prevSync
             });
         }
 
-        // 2. 合并本地实体
-        for (const local of localEntities) {
+        // 2. 合并本地实体（local.keyRaw 为本地 vault 路径，不可与云端 prevByKeyRaw 匹配）
+        for (let i = 0; i < localEntities.length; i++) {
+            const local = localEntities[i];
             const existing = mixed.get(local.key);
             if (existing) {
                 existing.local = local;
             } else {
+                const prevSync = prevEntities?.[local.key];
                 mixed.set(local.key, {
                     key: local.key,
                     local,
-                    prevSync: prevSnapshot?.entities[local.key]
+                    prevSync
                 });
             }
         }
 
-        // 3. 添加仅存在于历史快照中的实体（用于删除检测）
-        if (prevSnapshot) {
-            for (const [key, prev] of Object.entries(prevSnapshot.entities)) {
-                if (!mixed.has(key)) {
+        // 3. 添加仅存在于历史快照中的实体（排除已进入 mixed 或通过 keyRaw 匹配过的条目）
+        if (prevEntities) {
+            for (const key in prevEntities) {
+                if (
+                    Object.prototype.hasOwnProperty.call(prevEntities, key) &&
+                    !mixed.has(key) &&
+                    (!matchedPrevKeys || !matchedPrevKeys.has(key))
+                ) {
                     mixed.set(key, {
                         key,
-                        prevSync: prev
+                        prevSync: prevEntities[key]
                     });
                 }
             }
@@ -112,12 +148,15 @@ export class DiffCalculator {
      * @returns 带有决策结果的混合态实体列表
      */
     calculateDecisions(mixedEntities: MixedEntity[]): MixedEntity[] {
-        for (const entity of mixedEntities) {
-            this.calculateSingleDecision(entity);
+        const debugEnabled = logger.isDebugEnabled();
+        for (let i = 0; i < mixedEntities.length; i++) {
+            this.calculateSingleDecision(mixedEntities[i], debugEnabled);
         }
 
-        // 输出决策统计（包含跳过原因分布）
-        this.logDecisionStats(mixedEntities);
+        // 仅在调试模式开启时统计并输出日志
+        if (debugEnabled) {
+            this.logDecisionStats(mixedEntities);
+        }
 
         return mixedEntities;
     }
@@ -178,18 +217,20 @@ export class DiffCalculator {
     /**
      * 计算单个实体的同步决策
      */
-    private calculateSingleDecision(entity: MixedEntity): void {
+    private calculateSingleDecision(entity: MixedEntity, debugEnabled: boolean): void {
         const { local, remote, prevSync } = entity;
 
         if (this.isProtectedPath(entity.key)) {
             entity.decision = 'skip';
             entity.decisionBranch = 0;
             entity.change = 'unchanged';
-            logger.debug('DiffCalculator', `决策: ${entity.key}`, {
-                branch: 0,
-                decision: 'skip',
-                change: 'protected_path'
-            });
+            if (debugEnabled) {
+                logger.debug('DiffCalculator', `决策: ${entity.key}`, {
+                    branch: 0,
+                    decision: 'skip',
+                    change: 'protected_path'
+                });
+            }
             return;
         }
 
@@ -216,81 +257,76 @@ export class DiffCalculator {
                     entity.change = 'unchanged';
                 }
 
-                logger.debug('DiffCalculator', `决策: ${entity.key}`, {
-                    branch: entity.decisionBranch,
-                    decision: entity.decision,
-                    change: entity.change,
-                    remoteChanged,
-                    localChanged,
-                    remoteMtime: remote.mtime,
-                    localMtime: local.mtime,
-                    prevSyncMtime: prevSync.mtime,
-                    remoteEtag: remote.etag,
-                    prevSyncEtag: prevSync.etag
-                });
+                if (debugEnabled) {
+                    logger.debug('DiffCalculator', `决策: ${entity.key}`, {
+                        branch: entity.decisionBranch,
+                        decision: entity.decision,
+                        change: entity.change,
+                        remoteChanged,
+                        localChanged,
+                        remoteMtime: remote.mtime,
+                        localMtime: local.mtime,
+                        prevSyncMtime: prevSync.mtime,
+                        remoteEtag: remote.etag,
+                        prevSyncEtag: prevSync.etag
+                    });
+                }
             } else if (remote && !prevSync) {
                 entity.decision = 'skip';
                 entity.decisionBranch = 31;
                 entity.change = 'local_exists';
-                logger.debug('DiffCalculator', `决策: ${entity.key}`, {
-                    branch: 31,
-                    decision: 'skip',
-                    change: 'local_exists',
-                    hasLocal: true,
-                    hasRemote: true,
-                    hasPrevSync: false
-                });
+                if (debugEnabled) {
+                    logger.debug('DiffCalculator', `决策: ${entity.key}`, {
+                        branch: 31,
+                        decision: 'skip',
+                        change: 'local_exists',
+                        hasLocal: true,
+                        hasRemote: true,
+                        hasPrevSync: false
+                    });
+                }
             } else {
                 entity.decision = 'skip';
                 entity.decisionBranch = 0;
                 entity.change = 'unchanged';
-                logger.debug('DiffCalculator', `决策: ${entity.key}`, {
-                    branch: 0,
-                    decision: 'skip',
-                    change: 'local_only'
-                });
+                if (debugEnabled) {
+                    logger.debug('DiffCalculator', `决策: ${entity.key}`, {
+                        branch: 0,
+                        decision: 'skip',
+                        change: 'local_only'
+                    });
+                }
             }
             return;
         }
 
         if (remote) {
             if (!prevSync) {
-                if (this.lastSyncTimestamp > 0 && remote.mtime < this.lastSyncTimestamp) {
-                    entity.decision = 'skip';
-                    entity.decisionBranch = 37;
-                    entity.change = 'local_removed';
-                    logger.debug('DiffCalculator', `决策: ${entity.key}`, {
-                        branch: 37,
-                        decision: 'skip',
-                        change: 'local_removed',
-                        reason: '文件早于上次同步但本地不存在',
-                        remoteMtime: remote.mtime,
-                        remoteMtimeReadable: new Date(remote.mtime * 1000).toISOString(),
-                        lastSyncTimestamp: this.lastSyncTimestamp,
-                        lastSyncReadable: new Date(this.lastSyncTimestamp * 1000).toISOString()
-                    });
-                } else {
-                    entity.decision = 'pull';
-                    entity.decisionBranch = 3;
-                    entity.change = 'remote_created';
+                // 以集合差集判定新文件/待重试文件，不再按本地时间水位拦截（分支 37 已停用）
+                entity.decision = 'pull';
+                entity.decisionBranch = 3;
+                entity.change = 'remote_created';
+                if (debugEnabled) {
                     logger.debug('DiffCalculator', `决策: ${entity.key}`, {
                         branch: 3,
                         decision: 'pull',
                         change: 'remote_created',
-                        remoteMtime: remote.mtime,
-                        lastSyncTimestamp: this.lastSyncTimestamp
+                        isRetry: this.prevFailedKeys.has(entity.key),
+                        remoteMtime: remote.mtime
                     });
                 }
             } else {
                 entity.decision = 'skip';
                 entity.decisionBranch = 36;
                 entity.change = 'local_removed';
-                logger.debug('DiffCalculator', `决策: ${entity.key}`, {
-                    branch: 36,
-                    decision: 'skip',
-                    change: 'local_removed',
-                    reason: '曾经同步过但用户已删除'
-                });
+                if (debugEnabled) {
+                    logger.debug('DiffCalculator', `决策: ${entity.key}`, {
+                        branch: 36,
+                        decision: 'skip',
+                        change: 'local_removed',
+                        reason: '曾经同步过但用户已删除'
+                    });
+                }
             }
             return;
         }
@@ -299,22 +335,26 @@ export class DiffCalculator {
             entity.decision = 'skip';
             entity.decisionBranch = 33;
             entity.change = 'remote_deleted';
-            logger.debug('DiffCalculator', `决策: ${entity.key}`, {
-                branch: 33,
-                decision: 'skip',
-                change: 'remote_deleted'
-            });
+            if (debugEnabled) {
+                logger.debug('DiffCalculator', `决策: ${entity.key}`, {
+                    branch: 33,
+                    decision: 'skip',
+                    change: 'remote_deleted'
+                });
+            }
             return;
         }
 
         entity.decision = 'skip';
         entity.decisionBranch = 0;
         entity.change = 'unchanged';
-        logger.debug('DiffCalculator', `决策: ${entity.key}`, {
-            branch: 0,
-            decision: 'skip',
-            change: 'unknown'
-        });
+        if (debugEnabled) {
+            logger.debug('DiffCalculator', `决策: ${entity.key}`, {
+                branch: 0,
+                decision: 'skip',
+                change: 'unknown'
+            });
+        }
     }
 
     /**
@@ -363,7 +403,14 @@ export class DiffCalculator {
      * 检查是否为受保护路径
      */
     private isProtectedPath(key: string): boolean {
-        return this.protectedPaths.some(p => key.startsWith(p) || key === p);
+        const protectedPaths = this.protectedPaths;
+        for (let i = 0; i < protectedPaths.length; i++) {
+            const p = protectedPaths[i];
+            if (key === p || key.startsWith(p)) {
+                return true;
+            }
+        }
+        return false;
     }
 }
 
