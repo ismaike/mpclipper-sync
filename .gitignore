@@ -38,3 +38,6 @@ mpclipper-sync.tar.gz
 
 .cursor/
 .claude/
+docs/
+CLAUDE.md
+AGENTS.md
