@@ -93,7 +93,8 @@ export class MainSettingTab extends PluginSettingTab {
 
         const headerTop = headerSection.createDiv({ cls: 'mp-header-top' });
         const titleBlock = headerTop.createDiv({ cls: 'mp-title-block' });
-        const titleSetting = new Setting(titleBlock).setName('MpClipper Sync').setHeading();
+        // 设置页壳层已显示插件名，标题行只保留版本入口（市场规范：标题不含插件名）
+        const titleSetting = new Setting(titleBlock).setName('').setHeading();
         const h1 = titleSetting.nameEl;
         h1.setAttr('id', 'mp-settings-title');
         const versionBtn = h1.createEl('button', {

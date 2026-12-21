@@ -18,6 +18,20 @@ export interface ReleaseNoteEntry {
 
 export const RELEASE_NOTES: ReleaseNoteEntry[] = [
     {
+        version: '1.0.3',
+        date: '2026-12-21',
+        summary: '设置页标题遵循市场规范：插件名不再重复出现在标题中。',
+        sections: [
+            {
+                title: '修复',
+                icon: 'check-circle',
+                items: [
+                    '优化设置页顶部标题排版（插件名已由设置页标题栏显示，此处仅保留版本入口）。'
+                ]
+            }
+        ]
+    },
+    {
         version: '1.0.2',
         date: '2026-12-21',
         summary: '通过社区市场源码规范审核，设置页标题与平台检测改用官方 API。',
