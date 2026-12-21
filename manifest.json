@@ -1,9 +1,9 @@
 {
 	"id": "mpclipper-sync",
 	"name": "MpClipper Sync",
-	"version": "1.0.0",
+	"version": "1.0.1",
 	"minAppVersion": "1.9.0",
-	"description": "Sync Markdown notes one-way from S3-compatible cloud storage (AWS S3, Aliyun OSS, Tencent COS, MinIO) with a Sync Center dashboard and Obsidian Bases generator.",
+	"description": "Sync Markdown notes one-way from S3-compatible cloud storage (AWS S3, Aliyun OSS, Tencent COS, MinIO) with a Sync Center dashboard and Bases generator.",
 	"author": "MK",
 	"authorUrl": "https://github.com/ismaike",
 	"isDesktopOnly": false

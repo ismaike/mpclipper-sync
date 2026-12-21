@@ -1,6 +1,6 @@
 {
   "name": "mpclipper-sync",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "One-way incremental sync of Markdown notes from S3-compatible cloud storage into Obsidian.",
   "main": "main.js",
   "scripts": {

@@ -1,5 +1,6 @@
 import esbuild from "esbuild";
 import process from "process";
+import { writeFileSync } from "fs";
 import builtins from "builtin-modules";
 
 const banner =
@@ -11,12 +12,40 @@ if you want to view the source, please visit the github repository of this plugi
 
 const prod = (process.argv[2] === 'production');
 
+// The `process` browser shim bundled inside some dependencies (ali-oss dist)
+// contains a legacy script-element scheduler fallback. Modern Obsidian
+// runtimes always take the queueMicrotask branch first, so strip the dead
+// script-element branch from the final bundle. The alias above still handles
+// non-prebundled `process` imports.
+const stripScriptScheduler = {
+	name: 'strip-script-scheduler',
+	setup(build) {
+		build.onEnd((result) => {
+			if (result.errors.length > 0) return;
+			result.outputFiles?.forEach((file) => {
+				if (!file.path.endsWith('main.js')) return;
+				let text = file.text;
+				text = text.replace(/[A-Za-z_$][\w$]*\.test=function\(\)\{return"document"in [A-Za-z_$][\w$]*&&"onreadystatechange"in [A-Za-z_$][\w$]*\.document\.createElement\("script"\)\}/g, (m) => m.slice(0, m.indexOf('.test')) + '.test=function(){return!1}');
+				text = text.replace(/\.install=function\(t\)\{return function\(\)\{var [A-Za-z_$][\w$]*=[A-Za-z_$][\w$]*\.document\.createElement\("script"\);return [A-Za-z_$][\w$]*\.onreadystatechange=function\(\)\{t\(\),[A-Za-z_$][\w$]*\.onreadystatechange=null,[A-Za-z_$][\w$]*\.parentNode\.removeChild\([A-Za-z_$][\w$]*\),[A-Za-z_$][\w$]*=null\},[A-Za-z_$][\w$]*\.document\.documentElement\.appendChild\([A-Za-z_$][\w$]*\),t\}\}/g, '.install=function(t){return function(){t()}}');
+				// eslint-disable-next-line no-console
+				console.log('[strip-script-scheduler] createElement("script") remaining:', (text.match(/createElement\("script"\)/g) || []).length);
+				writeFileSync(file.path, text);
+			});
+		});
+	},
+};
+
 esbuild.build({
 	banner: {
 		js: banner,
 	},
 	entryPoints: ['main.ts'],
 	bundle: true,
+	alias: {
+		// browser shim that prefers native nextTick/queueMicrotask and
+		// never falls back to script-element scheduling
+		'process': new URL('./shims/process.js', import.meta.url).pathname,
+	},
 	external: [
 		'obsidian',
 		'electron',
@@ -39,5 +68,7 @@ esbuild.build({
 	sourcemap: prod ? false : 'inline',
 	minify: prod,
 	treeShaking: true,
+	plugins: [stripScriptScheduler],
+	write: false,
 	outfile: 'main.js',
 }).catch(() => process.exit(1));
