@@ -53,8 +53,12 @@
   flex: 1;
 }
 
-.mpclipper-sync-settings .mp-title-block h1 {
+.mpclipper-sync-settings .mp-title-block .setting-item-heading {
   margin: 0;
+  padding: 0;
+  border: none;
+}
+.mpclipper-sync-settings .mp-title-block .setting-item-name {
   font-size: 1.375rem;
   font-weight: 700;
   letter-spacing: -0.02em;
@@ -390,11 +394,21 @@
   flex-wrap: wrap;
 }
 
-.mpclipper-sync-settings .mp-section-header h2 {
+.mpclipper-sync-settings .mp-section-header .setting-item-heading {
   margin: 0;
+  padding: 15px 0 0;
+  border: none;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.mpclipper-sync-settings .mp-section-header .setting-item-name {
   font-size: var(--mp-text-section);
   font-weight: 600;
   color: var(--text-normal);
+  margin: 0;
+}
+.mpclipper-sync-settings .mp-section-header .mp-section-note {
+  padding-top: 15px;
 }
 
 .mpclipper-sync-settings .mp-section-note {
@@ -1597,6 +1611,7 @@
 }
 
 .mpclipper-sync-center .is-err-text { color: var(--sc-danger); font-weight: 500; }
+.mpclipper-sync-center .is-full-width { width: 100%; }
 .mpclipper-sync-center .is-ok-text { color: var(--sc-success); font-weight: 500; }
 
 /* ── 右侧同步详情 & 响应式文件表格 ── */

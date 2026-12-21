@@ -721,8 +721,7 @@ export class SyncCenterView extends ItemView {
             this.appendKpi(this.detailKpisEl, '本地已移走跳过 ', `${run.stats.localRemoved}`, ' 篇');
             this.appendKpi(this.detailKpisEl, '失败 ', `${run.stats.failed}`, ' 篇', run.stats.failed > 0);
             if (run.error) {
-                const errSpan = this.detailKpisEl.createSpan({ cls: 'is-err-text', text: `错误：${run.error}` });
-                errSpan.style.width = '100%';
+                this.detailKpisEl.createSpan({ cls: 'is-err-text is-full-width', text: `错误：${run.error}` });
             }
 
             btnDownloaded.setText(`本次新增 (${run.downloadedFiles.length})`);

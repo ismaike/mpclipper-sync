@@ -3,7 +3,7 @@
  * 提供同步中枢、智能云存储连接配置、实时路径预览、安全迁移与原生 FAQ
  */
 
-import { App, Notice, PluginSettingTab, setIcon } from 'obsidian';
+import { App, Notice, PluginSettingTab, Setting, setIcon } from 'obsidian';
 import DocumentSyncerPlugin from '../../main';
 import { S3ApiClient } from '../storage';
 import { DocumentSyncerSettings, StorageType } from '../types';
@@ -93,8 +93,9 @@ export class MainSettingTab extends PluginSettingTab {
 
         const headerTop = headerSection.createDiv({ cls: 'mp-header-top' });
         const titleBlock = headerTop.createDiv({ cls: 'mp-title-block' });
-        const h1 = titleBlock.createEl('h1', { attr: { id: 'mp-settings-title' } });
-        h1.appendText('MpClipper Sync');
+        const titleSetting = new Setting(titleBlock).setName('MpClipper Sync').setHeading();
+        const h1 = titleSetting.nameEl;
+        h1.setAttr('id', 'mp-settings-title');
         const versionBtn = h1.createEl('button', {
             cls: 'mp-version-btn',
             text: `v${this.plugin.manifest.version}`,
@@ -247,11 +248,11 @@ export class MainSettingTab extends PluginSettingTab {
                 if (progress?.status === 'syncing' && progress.totalFiles && progress.totalFiles > 0) {
                     const done = (progress.completedFiles ?? 0) + (progress.failedFiles ?? 0);
                     const pct = Math.min(100, Math.max(5, Math.round((done / progress.totalFiles) * 100)));
-                    progressFill.style.width = `${pct}%`;
+                    progressFill.setCssStyles({ width: `${pct}%` });
                     progressFile.setText(progress.currentFile ? `下载 ${progress.currentFile}` : '正在并发下载文档...');
                     progressCount.setText(`${done} / ${progress.totalFiles}`);
                 } else {
-                    progressFill.style.width = '12%';
+                    progressFill.setCssStyles({ width: '12%' });
                     progressFile.setText(progress?.message || '正在并行列举云端与扫描本地...');
                     progressCount.setText('准备中');
                 }
@@ -259,7 +260,7 @@ export class MainSettingTab extends PluginSettingTab {
             }
 
             progressWrap.classList.remove('is-visible');
-            progressFill.style.width = '0%';
+            progressFill.setCssStyles({ width: '0%' });
 
             const { s3BucketName, s3Endpoint, storageType } = this.plugin.settings;
             const provider = PROVIDER_META[storageType] ?? PROVIDER_META.s3;
@@ -345,8 +346,8 @@ export class MainSettingTab extends PluginSettingTab {
     ): void {
         // ── 分区 A: 云存储连接 ──
         const connSection = container.createEl('section', { cls: 'mp-section' });
-        const connHeader = connSection.createDiv({ cls: 'mp-section-header' });
-        connHeader.createEl('h2', { text: '云存储连接' });
+        const connHeader = new Setting(connSection).setName('云存储连接').setHeading().settingEl;
+        connHeader.addClass('mp-section-header');
         const providerHintEl = connHeader.createSpan({ cls: 'mp-section-note' });
 
         const formEl = connSection.createEl('form', { attr: { novalidate: '' } });
@@ -530,8 +531,8 @@ export class MainSettingTab extends PluginSettingTab {
 
         // ── 分区 B: 目录映射与同步规则 ──
         const mapSection = container.createEl('section', { cls: 'mp-section' });
-        const mapHeader = mapSection.createDiv({ cls: 'mp-section-header' });
-        mapHeader.createEl('h2', { text: '目录映射与同步规则' });
+        const mapHeader = new Setting(mapSection).setName('目录映射与同步规则').setHeading().settingEl;
+        mapHeader.addClass('mp-section-header');
         mapHeader.createSpan({ cls: 'mp-section-note', text: '修改下方字段可实时预览落盘路径' });
 
         const prefixField = this.createValidatedInputRow(mapSection, {
@@ -655,8 +656,8 @@ export class MainSettingTab extends PluginSettingTab {
 
         // ── 分区 C: 定时同步与性能 ──
         const autoSection = container.createEl('section', { cls: 'mp-section' });
-        const autoHeader = autoSection.createDiv({ cls: 'mp-section-header' });
-        autoHeader.createEl('h2', { text: '定时同步与性能' });
+        const autoHeader = new Setting(autoSection).setName('定时同步与性能').setHeading().settingEl;
+        autoHeader.addClass('mp-section-header');
 
         const autoSyncToggle = this.createSwitchRow(autoSection, {
             id: 'mp-toggle-autosync',
@@ -733,8 +734,8 @@ export class MainSettingTab extends PluginSettingTab {
     ): HTMLElement {
         // ── 配置迁移与备份 ──
         const backupSection = container.createEl('section', { cls: 'mp-section' });
-        const backupHeader = backupSection.createDiv({ cls: 'mp-section-header' });
-        backupHeader.createEl('h2', { text: '配置迁移与备份' });
+        const backupHeader = new Setting(backupSection).setName('配置迁移与备份').setHeading().settingEl;
+        backupHeader.addClass('mp-section-header');
         backupHeader.createSpan({ cls: 'mp-section-note', text: '多设备迁移配置时，建议优先使用剪贴板导入导出' });
 
         const redactToggle = this.createSwitchRow(backupSection, {
@@ -763,8 +764,8 @@ export class MainSettingTab extends PluginSettingTab {
 
         // ── 增量快照管理 ──
         const snapSection = container.createEl('section', { cls: 'mp-section' });
-        const snapHeader = snapSection.createDiv({ cls: 'mp-section-header' });
-        snapHeader.createEl('h2', { text: '增量快照管理' });
+        const snapHeader = new Setting(snapSection).setName('增量快照管理').setHeading().settingEl;
+        snapHeader.addClass('mp-section-header');
         const snapSummaryEl = snapHeader.createSpan({ cls: 'mp-section-note', text: '正在读取快照信息...' });
 
         const snapRow = snapSection.createDiv({ cls: 'mp-row' });
@@ -794,8 +795,8 @@ export class MainSettingTab extends PluginSettingTab {
 
         // ── 诊断与调试 ──
         const debugSection = container.createEl('section', { cls: 'mp-section' });
-        const debugHeader = debugSection.createDiv({ cls: 'mp-section-header' });
-        debugHeader.createEl('h2', { text: '诊断与提示' });
+        const debugHeader = new Setting(debugSection).setName('诊断与提示').setHeading().settingEl;
+        debugHeader.addClass('mp-section-header');
 
         const releaseNotesToggle = this.createSwitchRow(debugSection, {
             id: 'mp-toggle-release-notes',

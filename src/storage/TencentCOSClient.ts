@@ -24,6 +24,10 @@ interface COSListResult {
     IsTruncated: boolean | 'true' | 'false';
     NextMarker?: string;
 }
+
+interface COSObjectResult {
+    Body?: string | Blob | ArrayBuffer;
+}
 export class TencentCOSClient implements ICloudStorageClient {
     private client: COS | null = null;
     private cachedRegion: string | null = null;
@@ -61,21 +65,18 @@ export class TencentCOSClient implements ICloudStorageClient {
                 return false;
             }
             const region = this.extractRegionFromEndpoint(this.settings.s3Endpoint);
-            return new Promise((resolve) => {
-                this.getClient().getBucket({
+            try {
+                await this.getClient().getBucket({
                     Bucket: this.settings.s3BucketName,
                     Region: region,
                     Prefix: this.settings.s3FilePath,
                     MaxKeys: 1
-                }, (err: any, _data: any) => {
-                    if (err) {
-                        logger.warn('TencentCOSClient', '腾讯云 COS 连接测试失败:', err);
-                        resolve(false);
-                    } else {
-                        resolve(true);
-                    }
                 });
-            });
+                return true;
+            } catch (error) {
+                logger.warn('TencentCOSClient', '腾讯云 COS 连接测试失败:', error);
+                return false;
+            }
         } catch (error) {
             logger.warn('TencentCOSClient', '腾讯云 COS 连接测试失败:', error);
             return false;
@@ -107,16 +108,12 @@ export class TencentCOSClient implements ICloudStorageClient {
                     listParams.Marker = marker;
                 }
 
-                const result = await new Promise<COSListResult>((resolve, reject) => {
-                    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                    this.getClient().getBucket(listParams, (err: any, data: COSListResult) => {
-                        if (err) {
-                            reject(err);
-                        } else {
-                            resolve(data);
-                        }
-                    });
-                });
+                const sdkResult = await this.getClient().getBucket(listParams);
+                const result: COSListResult = {
+                    Contents: sdkResult.Contents,
+                    IsTruncated: sdkResult.IsTruncated,
+                    NextMarker: sdkResult.NextMarker
+                };
 
                 const objects = result.Contents || [];
 
@@ -169,22 +166,20 @@ export class TencentCOSClient implements ICloudStorageClient {
                 return null;
             }
             const region = this.extractRegionFromEndpoint(this.settings.s3Endpoint);
-            const result = await new Promise<any>((resolve, reject) => {
-                this.getClient().getObject({
-                    Bucket: this.settings.s3BucketName,
-                    Region: region,
-                    Key: key
-                }, (err: any, data: any) => {
-                    if (err) {
-                        reject(err);
-                    } else {
-                        resolve(data);
-                    }
-                });
+            const result: COSObjectResult = await this.getClient().getObject({
+                Bucket: this.settings.s3BucketName,
+                Region: region,
+                Key: key
             });
 
-            if (result.Body) {
-                return typeof result.Body === 'string' ? result.Body : result.Body.toString();
+            if (typeof result.Body === 'string') {
+                return result.Body;
+            }
+            if (result.Body instanceof ArrayBuffer) {
+                return new TextDecoder().decode(result.Body);
+            }
+            if (result.Body instanceof Blob) {
+                return await result.Body.text();
             }
             return null;
         } catch (error) {

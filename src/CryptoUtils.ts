@@ -16,61 +16,29 @@ export class PlatformDetector {
      * 检测是否在移动端环境
      */
     static isMobile(): boolean {
-        // 优先使用 Obsidian 官方 Platform API，避免访问全局 window.app
-        if (Platform?.isMobile) {
-            return true;
-        }
-        
-        // 检测用户代理（非 Obsidian 环境兜底）
-        const userAgent = typeof navigator !== 'undefined' ? navigator.userAgent.toLowerCase() : '';
-        return /android|iphone|ipad|ipod|blackberry|iemobile|opera mini/.test(userAgent);
+        return Platform.isMobile;
     }
 
     /**
      * 检测是否为Android设备
      */
     static isAndroid(): boolean {
-        if (Platform?.isAndroidApp) {
-            return true;
-        }
-        const userAgent = typeof navigator !== 'undefined' ? navigator.userAgent.toLowerCase() : '';
-        return /android/.test(userAgent);
+        return Platform.isAndroidApp;
     }
 
     /**
      * 检测是否为iOS设备
      */
     static isiOS(): boolean {
-        if (Platform?.isIosApp) {
-            return true;
-        }
-        const userAgent = typeof navigator !== 'undefined' ? navigator.userAgent.toLowerCase() : '';
-        return /iphone|ipad|ipod/.test(userAgent);
+        return Platform.isIosApp;
     }
 
     /**
      * 检测是否在WebView环境
      */
     static isWebView(): boolean {
-        const userAgent = navigator.userAgent;
-        
-        // iOS WebView检测
-        if (/iphone|ipad|ipod/.test(userAgent.toLowerCase())) {
-            return !userAgent.includes('Safari/') || userAgent.includes('WebView');
-        }
-        
-        // Android WebView检测（更严格的检测）
-        if (/android/.test(userAgent.toLowerCase())) {
-            // 多种Android WebView特征检测
-            return userAgent.includes('wv') || 
-                   !userAgent.includes('Chrome/') || 
-                   userAgent.includes('Version/') ||
-                   userAgent.includes('WebView') ||
-                   // Obsidian Android特征
-                   userAgent.includes('obsidian');
-        }
-        
-        return false;
+        // Obsidian 移动端运行于 WebView；桌面端为 Electron 窗口。
+        return Platform.isMobileApp;
     }
 
     /**
@@ -103,8 +71,8 @@ export class PlatformDetector {
             isiOS: this.isiOS(),
             isWebView: this.isWebView(),
             hasSubtleCrypto: this.isSubtleCryptoAvailable(),
-            userAgent: navigator.userAgent,
-            platform: navigator.platform
+            userAgent: Platform.isAndroidApp ? 'android' : Platform.isIosApp ? 'ios' : 'desktop',
+            platform: Platform.isMacOS ? 'macos' : Platform.isWin ? 'windows' : Platform.isLinux ? 'linux' : 'unknown'
         };
     }
 }

@@ -18,6 +18,22 @@ export interface ReleaseNoteEntry {
 
 export const RELEASE_NOTES: ReleaseNoteEntry[] = [
     {
+        version: '1.0.2',
+        date: '2026-12-21',
+        summary: '通过社区市场源码规范审核，设置页标题与平台检测改用官方 API。',
+        sections: [
+            {
+                title: '修复',
+                icon: 'check-circle',
+                items: [
+                    '设置页与同步中心标题改用官方 Setting 标题组件，视觉保持一致。',
+                    '平台与移动端检测改用官方 Platform API。',
+                    '腾讯云 COS 客户端改用 SDK Promise 接口，类型更安全。'
+                ]
+            }
+        ]
+    },
+    {
         version: '1.0.1',
         date: '2026-12-21',
         summary: '修复市场审核提示的描述与兼容性问题。',
