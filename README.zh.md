@@ -3,7 +3,7 @@
 <p>
   <img src="https://img.shields.io/github/stars/ismaike/mpclipper-sync" alt="GitHub stars" vspace="4">
   <img src="https://img.shields.io/github/v/release/ismaike/mpclipper-sync" alt="GitHub release" vspace="4">
-  <img src="https://img.shields.io/badge/Obsidian-0.15.0+-7C3AED?logo=obsidian&logoColor=white" alt="Obsidian 0.15.0+" vspace="4">
+  <img src="https://img.shields.io/badge/Obsidian-1.9.0+-7C3AED?logo=obsidian&logoColor=white" alt="Obsidian 1.9.0+" vspace="4">
   <img src="https://img.shields.io/badge/Platform-Desktop%20%7C%20Mobile-blue" alt="Desktop and Mobile" vspace="4">
   <img src="https://img.shields.io/github/license/ismaike/mpclipper-sync" alt="MIT License" vspace="4">
 </p>
@@ -37,7 +37,7 @@
 - 一个 S3 兼容对象存储桶（AWS S3、Cloudflare R2、阿里云 OSS、腾讯云 COS 或 MinIO）
 - 具备只读权限（`ListBucket` 与 `GetObject`）的访问密钥
 - 存储桶已配置 CORS 跨域规则，允许来自 Obsidian（`app://obsidian.md` 或 `*`）的 `GET` 和 `HEAD` 请求
-- Obsidian v0.15.0+（仅在打开生成的 `.base` 文件时需要启用 Obsidian 核心插件 Bases）
+- Obsidian v1.9.0+（仅在打开生成的 `.base` 文件时需要启用 Obsidian 核心插件 Bases）
 - 桌面端与移动端均支持（macOS、Windows、Linux、Android、iOS）
 
 ## 安装

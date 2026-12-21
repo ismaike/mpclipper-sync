@@ -3,7 +3,7 @@
 <p>
   <img src="https://img.shields.io/github/stars/ismaike/mpclipper-sync" alt="GitHub stars" vspace="4">
   <img src="https://img.shields.io/github/v/release/ismaike/mpclipper-sync" alt="GitHub release" vspace="4">
-  <img src="https://img.shields.io/badge/Obsidian-0.15.0+-7C3AED?logo=obsidian&logoColor=white" alt="Obsidian 0.15.0+" vspace="4">
+  <img src="https://img.shields.io/badge/Obsidian-1.9.0+-7C3AED?logo=obsidian&logoColor=white" alt="Obsidian 1.9.0+" vspace="4">
   <img src="https://img.shields.io/badge/Platform-Desktop%20%7C%20Mobile-blue" alt="Desktop and Mobile" vspace="4">
   <img src="https://img.shields.io/github/license/ismaike/mpclipper-sync" alt="MIT License" vspace="4">
 </p>
@@ -37,7 +37,7 @@ Click the sync icon in Obsidian's left ribbon (or run **Open MpClipper Sync Cent
 - An S3-compatible cloud storage bucket (AWS S3, Cloudflare R2, Aliyun OSS, Tencent COS, or MinIO)
 - Read-only credentials with `ListBucket` and `GetObject` permissions
 - Bucket CORS configured to allow `GET` and `HEAD` requests from Obsidian (`app://obsidian.md` or `*`)
-- Obsidian v0.15.0+ (Obsidian Bases core plugin required only if opening generated `.base` files)
+- Obsidian v1.9.0+ (Obsidian Bases core plugin required only if opening generated `.base` files)
 - Desktop & Mobile (macOS, Windows, Linux, Android, iOS)
 
 ## Installation
